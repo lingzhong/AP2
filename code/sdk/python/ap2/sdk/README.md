@@ -25,6 +25,9 @@ mandate creation, presentation, and verification:
 - `constraints.py`, `payment_mandate_chain.py`,
   `checkout_mandate_chain.py` — typed chain wrappers and
   constraint checking.
+- `audit.py` — `MandateAuditEvent` schema, `MandateErrorCode` catalog,
+  and helpers (`classify_violation`, `rejection_event`,
+  `redact_for_audience`) for cross-actor audit logs.
 - `jwt_helper.py` — plain ES256 JWTs (used for receipt signing).
 - `utils.py` — `compute_sha256_b64url`, etc.
 - `generated/` — Pydantic models emitted from the JSON schemas.
@@ -295,3 +298,60 @@ reference = compute_sha256_b64url(
     MandateClient().get_closed_mandate_jwt(chain)
 )
 ```
+
+## Audit log and error schema (`audit.py`)
+
+`audit.py` provides a JSON-serializable shape for events emitted across
+the mandate lifecycle and a closed catalog of error codes that mandate
+enforcers produce. The aim is interoperability: a merchant agent,
+credentials provider, and PSP written by three different teams can ingest
+each other's audit records and reconcile them without ad-hoc string
+parsing.
+
+| Symbol | What it is |
+| --- | --- |
+| `MandateAuditEvent` | The record shape (Pydantic, `extra='forbid'`). |
+| `MandateEventType` | Lifecycle event types (`mandate.issued`, `mandate.delegated`, `mandate.presented`, `mandate.verified`, `mandate.rejected`, `mandate.fulfilled`, `mandate.expired`, `mandate.revoked`). |
+| `MandateErrorCode` | Closed catalog of stable error codes namespaced by `mandate.*`, `payment.*`, `checkout.*`, `psp.*`. |
+| `Severity` | Mirrors UCP `MessageError.Severity` 1:1. |
+| `Actor` / `ActorRole` | Participant identity attached to the event. |
+| `classify_violation` | Maps a violation string from `constraints.py` evaluators to a `MandateErrorCode`. Falls back to `UNKNOWN`. |
+| `violations_to_errors` | Vectorized form of `classify_violation`. |
+| `make_event` / `rejection_event` | Constructors with sensible defaults. |
+| `redact_for_audience` | Returns a copy of an event with audience-inappropriate fields masked (sensitive metadata keys dropped; for `PUBLIC`, actor identity and `transaction_id` cleared). |
+
+Producers should set `correlation_id` to the canonical receipt reference
+(`compute_sha256_b64url(MandateClient().get_closed_mandate_jwt(chain))`)
+so the same mandate is traceable across actors. `subject` defaults to
+`correlation_id` and is intentionally never the raw mandate JWT.
+
+### Producing an event from a constraint check
+
+```python
+from ap2.sdk.audit import Actor, ActorRole, rejection_event
+from ap2.sdk.constraints import check_payment_constraints
+from ap2.sdk.utils import compute_sha256_b64url
+
+violations = check_payment_constraints(open_mandate, closed_payment)
+if violations:
+    event = rejection_event(
+        actor=Actor(role=ActorRole.MERCHANT, id='merchant-1'),
+        event_id='evt-' + uuid.uuid4().hex,
+        violations=violations,
+        correlation_id=compute_sha256_b64url(closed_leaf_jwt),
+        transaction_id=closed_payment.transaction_id,
+    )
+    log.write(event.model_dump_json())
+```
+
+### Privacy
+
+Audit events frequently flow across trust boundaries. The default policy
+is conservative: `redact_for_audience(event, AuditAudience.PUBLIC)` masks
+actor identity and `transaction_id`, and drops a default set of sensitive
+`metadata` keys (`payment_instrument_id`, `pan`, `cardholder_name`,
+addresses, contact info, IP). Callers can extend the masking via
+`extra_sensitive_keys`. `INTERNAL` recipients see the event unchanged.
+Anything you put in `metadata` flows verbatim to the receiver unless
+listed as sensitive — only opt in to additional fields when the receiver
+needs them.

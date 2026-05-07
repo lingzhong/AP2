@@ -127,6 +127,8 @@ Payoneer
 paypal
 Payplug
 pids
+PISP
+pisp
 pmezard
 proguard
 Proguard
@@ -149,6 +151,7 @@ ropeproject
 RPCURL
 Rulebook
 screenreaders
+SECP
 setlocal
 sharedpref
 Shopcider
