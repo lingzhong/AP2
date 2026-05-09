@@ -228,6 +228,52 @@ def test_delegation_chain_cnf_binding(
     assert payloads[1]['transaction_id'] == 'tx_1'
 
 
+def test_delegation_chain_root_iss_enforced(
+    user_key,
+    user_public_key,
+    agent_key,
+    holder,
+):
+    """``expected_issuer`` is enforced against the root SD-JWT's ``iss``."""
+    client = MandateClient()
+    open_tok = client.create(
+        payloads=[
+            OpenPaymentMandate(
+                constraints=[],
+                cnf=make_cnf(agent_key),
+            )
+        ],
+        issuer_key=user_key,
+        issuer='https://issuer.example.com',
+    )
+    tok_chain = holder.present(
+        holder_key=agent_key,
+        mandate_token=open_tok,
+        payloads=[sample_payment_mandate()],
+        aud='merchant',
+        nonce='merchant-nonce',
+    )
+
+    payloads = holder.verify(
+        token=tok_chain,
+        key_or_provider=lambda _token: user_public_key,
+        expected_aud='merchant',
+        expected_nonce='merchant-nonce',
+        expected_issuer='https://issuer.example.com',
+    )
+    assert payloads[0]['vct'] == 'mandate.payment.open.1'
+    assert payloads[1]['transaction_id'] == 'tx_1'
+
+    with pytest.raises(ValueError, match='SD-JWT iss mismatch'):
+        holder.verify(
+            token=tok_chain,
+            key_or_provider=lambda _token: user_public_key,
+            expected_aud='merchant',
+            expected_nonce='merchant-nonce',
+            expected_issuer='https://attacker.example.com',
+        )
+
+
 def test_delegation_chain_cnf_mismatch(
     user_key,
     user_public_key,

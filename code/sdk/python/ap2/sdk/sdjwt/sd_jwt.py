@@ -20,10 +20,11 @@ from sd_jwt.issuer import SDJWTIssuer
 from sd_jwt.verifier import SDJWTVerifier
 
 
-def create(
+def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal)
     payload: BaseModel,
     issuer_key: JWK,
     sd: DisclosureMetadata | None = None,
+    issuer: str | None = None,
     add_decoy_claims: bool = False,
     serialization_format: str = 'compact',
 ) -> SDJWTIssuer:
@@ -38,18 +39,31 @@ def create(
       issuer_key: JWK used to sign the resulting JWT.
       sd: Selective-disclosure metadata. ``None`` auto-derives from model
         annotations.
+      issuer: Optional value for the ``iss`` claim (RFC 7519 §4.1.1). Setting
+        it is RECOMMENDED so verifiers can authoritatively identify the
+        signer alongside ``cnf``; pass it through to
+        :func:`verify` as ``expected_issuer`` to enforce.
       add_decoy_claims: Add decoy ``_sd`` digests (RFC 9901 §4.2.5).
       serialization_format: SD-JWT serialization format.
 
     Returns:
       An ``SDJWTIssuer`` whose ``.sd_jwt_issuance`` is the compact-serialized
       SD-JWT string.
+
+    Raises:
+      ValueError: If ``issuer`` is an empty string.
     """
+    if issuer is not None and not issuer:
+        raise ValueError("'issuer' must be a non-empty string when provided")
+
     delegate_claims = common.delegate_claims_from_model(payload)
     if sd is None:
         sd = DisclosureMetadata.from_model(payload)
 
-    sd_claims = common.selectively_disclosable_claims(delegate_claims, sd)
+    extra_claims = {'iss': issuer} if issuer is not None else None
+    sd_claims = common.selectively_disclosable_claims(
+        delegate_claims, sd, extra_claims
+    )
     return common.issue_sd_jwt(
         claims=sd_claims,
         issuer_key=issuer_key,
@@ -64,12 +78,19 @@ def verify(
     issuer_public_key: JWK,
     expected_aud: str | None = None,
     expected_nonce: str | None = None,
+    expected_issuer: str | None = None,
 ) -> dict[str, Any]:
     """Verify an SD-JWT signature and return the fully-resolved payload.
 
     ``issuer_public_key`` MUST be a :class:`jwcrypto.jwk.JWK`. To verify with
     a ``cryptography`` EC public key (e.g. extracted from an ``x5c`` cert),
     wrap it via ``JWK.from_pyca(pub_key)`` first.
+
+    When ``expected_issuer`` is provided, the resolved payload MUST contain
+    an ``iss`` claim equal to ``expected_issuer`` (RFC 7519 §4.1.1).
+    Verifiers SHOULD pass this argument so the signer is authoritatively
+    identified alongside the trusted ``issuer_public_key``; passing
+    ``None`` skips the check for backward compatibility.
     """
 
     def cb_get_issuer_key(
@@ -85,4 +106,7 @@ def verify(
         expected_nonce=expected_nonce,
         serialization_format='compact',
     )
-    return verifier.get_verified_payload()
+    payload = verifier.get_verified_payload()
+    if expected_issuer is not None:
+        common.verify_expected_issuer(payload, expected_issuer, 'SD-JWT')
+    return payload

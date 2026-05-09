@@ -309,3 +309,22 @@ def verify_expected_claims(
             f"{token_label} nonce mismatch: expected '{expected_nonce}',"
             f" got '{payload.get('nonce')}'"
         )
+
+
+def verify_expected_issuer(
+    payload: dict[str, Any],
+    expected_issuer: str,
+    token_label: str,
+) -> None:
+    """Enforce RFC 7519 §4.1.1 ``iss`` matches ``expected_issuer``.
+
+    Missing ``iss`` is treated as a verification failure: callers opt in by
+    passing a non-``None`` ``expected_issuer``, so a token without ``iss``
+    cannot satisfy that expectation.
+    """
+    actual = payload.get('iss')
+    if actual != expected_issuer:
+        raise ValueError(
+            f"{token_label} iss mismatch: expected '{expected_issuer}', "
+            f'got {actual!r}'
+        )
