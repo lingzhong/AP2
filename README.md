@@ -28,6 +28,10 @@ agents.
 
 ## Navigating the Repository
 
+> Working in this repo with an AI coding agent? See
+> [**`AGENTS.md`**](AGENTS.md) for a single-page orientation covering
+> layout, toolchain, common commands, CI checks, and conventions.
+
 The top-level layout is:
 
 - [**`docs/`**](docs/) — specification, flows, FAQ, and MkDocs sources.

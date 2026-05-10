@@ -34,3 +34,11 @@ Guidelines](https://opensource.google/conduct/).
 All submissions, including submissions by project members, require review. We
 use [GitHub pull requests](https://docs.github.com/articles/about-pull-requests)
 for this purpose.
+
+### Working with AI coding agents
+
+If you (or a teammate) use an AI coding agent — Claude Code, Codex, Cursor,
+Gemini CLI, etc. — point it at [`AGENTS.md`](AGENTS.md) at the repo root.
+That file documents the layout, toolchain, common commands, CI checks, and
+conventions the agent must respect to produce a CI-clean PR. Please keep
+`AGENTS.md` in sync when you change repository structure or tooling.

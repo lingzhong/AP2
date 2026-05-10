@@ -151,6 +151,8 @@ Rulebook
 screenreaders
 setlocal
 sharedpref
+shellcheck
+shfmt
 Shopcider
 Shopee
 sideloaded
@@ -169,6 +171,7 @@ Truelayer
 Trulioo
 udpa
 unmarshal
+uvlock
 viewmodel
 vulnz
 Wallex
