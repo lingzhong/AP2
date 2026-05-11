@@ -171,6 +171,74 @@ def test_verify_single_token_with_key(user_key, user_public_key):
     assert payloads.mandate_payload.vct == 'mandate.payment.open.1'
 
 
+def test_mandate_client_pins_issuer_through_chain(
+    user_key,
+    user_public_key,
+    agent_key,
+    holder,
+):
+    """``expected_issuer`` is enforced on the root hop of a delegation chain."""
+    client = MandateClient()
+    open_tok = client.create(
+        payloads=[
+            OpenPaymentMandate(
+                constraints=[],
+                cnf=make_cnf(agent_key),
+            )
+        ],
+        issuer_key=user_key,
+        issuer='https://issuer.example/ap2',
+    )
+    tok_chain = holder.present(
+        holder_key=agent_key,
+        mandate_token=open_tok,
+        payloads=[sample_payment_mandate()],
+        aud='merchant',
+        nonce='merchant-nonce',
+    )
+
+    payloads = holder.verify(
+        token=tok_chain,
+        key_or_provider=lambda _token: user_public_key,
+        expected_aud='merchant',
+        expected_nonce='merchant-nonce',
+        expected_issuer='https://issuer.example/ap2',
+    )
+    # Root delegate payload + closed mandate payload.
+    assert len(payloads) == 2
+
+    with pytest.raises(ValueError, match='iss mismatch'):
+        holder.verify(
+            token=tok_chain,
+            key_or_provider=lambda _token: user_public_key,
+            expected_aud='merchant',
+            expected_nonce='merchant-nonce',
+            expected_issuer='https://attacker.example/ap2',
+        )
+
+    with pytest.raises(ValueError, match="missing required 'iss' claim"):
+        unpinned_tok = client.create(
+            payloads=[
+                OpenPaymentMandate(constraints=[], cnf=make_cnf(agent_key))
+            ],
+            issuer_key=user_key,
+        )
+        unpinned_chain = holder.present(
+            holder_key=agent_key,
+            mandate_token=unpinned_tok,
+            payloads=[sample_payment_mandate()],
+            aud='merchant',
+            nonce='merchant-nonce',
+        )
+        holder.verify(
+            token=unpinned_chain,
+            key_or_provider=lambda _token: user_public_key,
+            expected_aud='merchant',
+            expected_nonce='merchant-nonce',
+            expected_issuer='https://issuer.example/ap2',
+        )
+
+
 def test_verify_single_token_wrong_key(user_key):
     """Verification with the wrong key raises."""
     client = MandateClient()

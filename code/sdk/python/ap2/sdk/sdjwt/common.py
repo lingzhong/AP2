@@ -309,3 +309,25 @@ def verify_expected_claims(
             f"{token_label} nonce mismatch: expected '{expected_nonce}',"
             f" got '{payload.get('nonce')}'"
         )
+
+
+def verify_issuer(
+    payload: dict[str, Any],
+    expected_issuer: str,
+    token_label: str = 'SD-JWT',
+) -> None:
+    """Enforce that ``payload['iss']`` equals ``expected_issuer``.
+
+    Verifiable Intent §3.1 (JWKS Endpoint Security) recommends pinning the
+    issuer-signed token to its asserted ``iss`` so that verifiers reject
+    tokens whose declared issuer does not match the trust anchor under
+    which they were resolved.
+    """
+    actual = payload.get('iss')
+    if actual is None:
+        raise ValueError(f"{token_label} missing required 'iss' claim")
+    if actual != expected_issuer:
+        raise ValueError(
+            f"{token_label} iss mismatch: expected '{expected_issuer}',"
+            f" got '{actual}'"
+        )

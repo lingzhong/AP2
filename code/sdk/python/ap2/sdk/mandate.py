@@ -112,20 +112,26 @@ class SdJwtMandate(Mandate[T]):
         return self._mandate_payload
 
     @classmethod
-    def from_sd_jwt(
+    def from_sd_jwt(  # noqa: PLR0913  (public API: each kwarg is independent input)
         cls,
         compact_serialization: str,
         issuer_public_key: JWK,
         payload_type: type[T],
         expected_aud: str | None = None,
         expected_nonce: str | None = None,
+        expected_issuer: str | None = None,
     ) -> SdJwtMandate[T]:
-        """Verify a single SD-JWT and wrap it as a Mandate."""
+        """Verify a single SD-JWT and wrap it as a Mandate.
+
+        When ``expected_issuer`` is provided the token's ``iss`` claim is
+        pinned to that value, per the Verifiable Intent security model.
+        """
         verified_payload = sd_jwt.verify(
             compact_serialization,
             issuer_public_key,
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
+            expected_issuer=expected_issuer,
         )
         delegate_payload = verified_payload.get('delegate_payload')
         if isinstance(delegate_payload, list):
@@ -158,19 +164,22 @@ class MandateClient:
         payloads: list[Any],
         issuer_key: JWK,
         sd: DisclosureMetadata | None = None,
+        issuer: str | None = None,
     ) -> str:
         """Sign a root SD-JWT for ``payloads[0]``.
 
         See :func:`ap2.sdk.sdjwt.sd_jwt.create` for details. ``sd=None``
         auto-derives selective-disclosure metadata from the payload model's
-        annotations.
+        annotations. When ``issuer`` is provided it lands in the JWT ``iss``
+        claim and can be pinned at verification time via ``expected_issuer``.
         """
-        issuer = sd_jwt.create(
+        signer = sd_jwt.create(
             payload=payloads[0],
             issuer_key=issuer_key,
             sd=sd,
+            issuer=issuer,
         )
-        return issuer.sd_jwt_issuance
+        return signer.sd_jwt_issuance
 
     def verify(  # noqa: PLR0913  (public API: each kwarg is independent input)
         self,
@@ -181,6 +190,7 @@ class MandateClient:
         expected_nonce: str | None = None,
         clock_skew_seconds: int = 300,
         current_time: int | None = None,
+        expected_issuer: str | None = None,
     ) -> Mandate[T] | list[dict[str, Any]]:
         """Unified verifier for single tokens and ``~~``-joined chains.
 
@@ -260,6 +270,7 @@ class MandateClient:
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
             current_time=current_time,
+            expected_issuer=expected_issuer,
         )
 
         _log_event(

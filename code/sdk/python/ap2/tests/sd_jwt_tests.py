@@ -71,6 +71,93 @@ def test_create_emits_no_kb_binding_claims(issuer_key, issuer_public_key):
     assert 'issuer_jwt_hash' not in resolved
 
 
+# ── iss issuance and verification (Verifiable Intent §3.1) ───────────────
+
+
+def test_create_omits_iss_by_default(issuer_key, issuer_public_key):
+    """Without ``issuer``, the SD-JWT payload carries no ``iss`` claim."""
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
+    assert 'iss' not in resolved
+
+
+def test_create_with_issuer_round_trip(issuer_key, issuer_public_key):
+    """``issuer`` lands in the payload and pins under ``expected_issuer``."""
+    expected = 'https://issuer.example/ap2'
+    issuer = sd_jwt.create(
+        payload=_payment_payload(),
+        issuer_key=issuer_key,
+        issuer=expected,
+    )
+    resolved = sd_jwt.verify(
+        issuer.sd_jwt_issuance,
+        issuer_public_key,
+        expected_issuer=expected,
+    )
+    assert resolved['iss'] == expected
+
+
+def test_verify_rejects_iss_mismatch(issuer_key, issuer_public_key):
+    """A pinned ``expected_issuer`` rejects tokens with a different ``iss``."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(),
+        issuer_key=issuer_key,
+        issuer='https://issuer.example/ap2',
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        sd_jwt.verify(
+            issuer.sd_jwt_issuance,
+            issuer_public_key,
+            expected_issuer='https://attacker.example/ap2',
+        )
+
+
+def test_verify_rejects_missing_iss_when_pinned(issuer_key, issuer_public_key):
+    """A pinned ``expected_issuer`` rejects tokens missing ``iss`` entirely."""
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    with pytest.raises(ValueError, match="missing required 'iss' claim"):
+        sd_jwt.verify(
+            issuer.sd_jwt_issuance,
+            issuer_public_key,
+            expected_issuer='https://issuer.example/ap2',
+        )
+
+
+def test_verify_unpinned_accepts_token_with_iss(issuer_key, issuer_public_key):
+    """An unpinned verifier accepts tokens that carry an ``iss`` claim."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(),
+        issuer_key=issuer_key,
+        issuer='https://issuer.example/ap2',
+    )
+    resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
+    assert resolved['iss'] == 'https://issuer.example/ap2'
+
+
+def test_sdjwt_mandate_from_sd_jwt_pins_issuer(issuer_key, issuer_public_key):
+    """``SdJwtMandate.from_sd_jwt`` propagates ``expected_issuer`` enforcement."""
+    expected = 'https://issuer.example/ap2'
+    issuer = sd_jwt.create(
+        payload=_payment_payload(),
+        issuer_key=issuer_key,
+        issuer=expected,
+    )
+    parsed = SdJwtMandate.from_sd_jwt(
+        issuer.sd_jwt_issuance,
+        issuer_public_key,
+        PaymentMandate,
+        expected_issuer=expected,
+    )
+    assert parsed.mandate_payload.transaction_id == 'tx_123'
+    with pytest.raises(ValueError, match='iss mismatch'):
+        SdJwtMandate.from_sd_jwt(
+            issuer.sd_jwt_issuance,
+            issuer_public_key,
+            PaymentMandate,
+            expected_issuer='https://attacker.example/ap2',
+        )
+
+
 # ── SdJwtMandate typed wrapper (uses sd_jwt.verify under the hood) ───────
 
 
