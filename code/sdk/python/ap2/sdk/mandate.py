@@ -112,20 +112,26 @@ class SdJwtMandate(Mandate[T]):
         return self._mandate_payload
 
     @classmethod
-    def from_sd_jwt(
+    def from_sd_jwt(  # noqa: PLR0913  (public API: each kwarg is independent input)
         cls,
         compact_serialization: str,
         issuer_public_key: JWK,
         payload_type: type[T],
         expected_aud: str | None = None,
         expected_nonce: str | None = None,
+        expected_iss: str | None = None,
     ) -> SdJwtMandate[T]:
-        """Verify a single SD-JWT and wrap it as a Mandate."""
+        """Verify a single SD-JWT and wrap it as a Mandate.
+
+        When ``expected_iss`` is provided, the SD-JWT's ``iss`` payload claim
+        must match exactly; ``None`` disables the check.
+        """
         verified_payload = sd_jwt.verify(
             compact_serialization,
             issuer_public_key,
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
+            expected_iss=expected_iss,
         )
         delegate_payload = verified_payload.get('delegate_payload')
         if isinstance(delegate_payload, list):
@@ -158,17 +164,20 @@ class MandateClient:
         payloads: list[Any],
         issuer_key: JWK,
         sd: DisclosureMetadata | None = None,
+        iss: str | None = None,
     ) -> str:
         """Sign a root SD-JWT for ``payloads[0]``.
 
         See :func:`ap2.sdk.sdjwt.sd_jwt.create` for details. ``sd=None``
         auto-derives selective-disclosure metadata from the payload model's
-        annotations.
+        annotations. ``iss`` is forwarded as a top-level issuer claim and is
+        strongly recommended so verifiers can resolve issuer JWKS / policy.
         """
         issuer = sd_jwt.create(
             payload=payloads[0],
             issuer_key=issuer_key,
             sd=sd,
+            iss=iss,
         )
         return issuer.sd_jwt_issuance
 
@@ -179,6 +188,7 @@ class MandateClient:
         payload_type: type[T] | None = None,
         expected_aud: str | None = None,
         expected_nonce: str | None = None,
+        expected_iss: str | None = None,
         clock_skew_seconds: int = 300,
         current_time: int | None = None,
     ) -> Mandate[T] | list[dict[str, Any]]:
@@ -189,6 +199,9 @@ class MandateClient:
         - a :class:`jwcrypto.jwk.JWK` — used as-is for a single-token verify, or
         - a callable ``(ParsedToken) -> JWK`` — used for the root hop of a
           chain.
+
+        When ``expected_iss`` is provided, the root SD-JWT's ``iss`` payload
+        claim must match exactly; ``None`` disables the check.
 
         Wrap a ``cryptography`` EC public key with ``JWK.from_pyca(pub)`` before
         passing it in. Returns an :class:`SdJwtMandate[T]` for single tokens
@@ -259,6 +272,7 @@ class MandateClient:
             clock_skew_seconds=clock_skew_seconds,
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
+            expected_iss=expected_iss,
             current_time=current_time,
         )
 
