@@ -202,3 +202,66 @@ def test_create_picks_up_sd_annotations(issuer_key, issuer_public_key):
     issuer = sd_jwt.create(payload=model, issuer_key=issuer_key)
     resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
     assert 'delegate_payload' in resolved
+
+
+# ── iss claim issuance and verification ──────────────────────────────────
+
+
+_ISS_URL = 'https://issuer.example.com'
+
+
+def test_create_omits_iss_by_default(issuer_key, issuer_public_key):
+    """No ``iss`` claim is emitted unless the caller asks for one."""
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
+    assert 'iss' not in resolved
+
+
+def test_create_with_iss_emits_iss_claim(issuer_key, issuer_public_key):
+    """When ``iss`` is supplied it surfaces at the top of the verified payload."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, iss=_ISS_URL
+    )
+    resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
+    assert resolved['iss'] == _ISS_URL
+
+
+def test_create_rejects_empty_iss(issuer_key):
+    """Empty ``iss`` is a programming error, not a silent omission."""
+    with pytest.raises(ValueError, match="'iss' must be a non-empty string"):
+        sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key, iss='')
+
+
+def test_verify_with_expected_iss_passes(issuer_key, issuer_public_key):
+    """A matching ``expected_iss`` validates without error."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, iss=_ISS_URL
+    )
+    resolved = sd_jwt.verify(
+        issuer.sd_jwt_issuance, issuer_public_key, expected_iss=_ISS_URL
+    )
+    assert resolved['iss'] == _ISS_URL
+
+
+def test_verify_rejects_iss_mismatch(issuer_key, issuer_public_key):
+    """A wrong ``expected_iss`` raises ``iss mismatch``."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, iss=_ISS_URL
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        sd_jwt.verify(
+            issuer.sd_jwt_issuance,
+            issuer_public_key,
+            expected_iss='https://other.example.com',
+        )
+
+
+def test_verify_rejects_missing_iss_when_expected(
+    issuer_key, issuer_public_key
+):
+    """Opting in to ``expected_iss`` rejects tokens that omit ``iss``."""
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    with pytest.raises(ValueError, match='iss mismatch'):
+        sd_jwt.verify(
+            issuer.sd_jwt_issuance, issuer_public_key, expected_iss=_ISS_URL
+        )

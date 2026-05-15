@@ -42,6 +42,8 @@ def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal
     hash_mode: HashMode = 'sd_hash',
     add_decoy_claims: bool = False,
     serialization_format: str = 'compact',
+    *,
+    iss: str | None = None,
 ) -> SDJWTIssuer:
     """Build and sign a KB-SD-JWT delegation hop.
 
@@ -55,12 +57,18 @@ def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal
       hash_mode: Binding mode against ``prev_token``.
       add_decoy_claims: Add decoy ``_sd`` digests.
       serialization_format: SD-JWT serialization format.
+      iss: Optional JWT ``iss`` (issuer) claim identifying this hop's
+        signer. When provided it is added at the top level of the JWT
+        alongside ``cnf`` so verifiers can locate the signer's JWKS per
+        the Verifiable Intent JWKS Endpoint Security model.
 
     Returns:
       An ``SDJWTIssuer`` whose ``.sd_jwt_issuance`` is the signed token.
     """
     if not aud or not nonce:
         raise ValueError('aud and nonce are required for KB-SD-JWT hops')
+    if iss is not None and (not isinstance(iss, str) or not iss):
+        raise ValueError("'iss' must be a non-empty string when provided")
 
     delegate_claims = common.delegate_claims_from_model(payload)
     has_cnf = 'cnf' in delegate_claims
@@ -76,6 +84,8 @@ def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal
         'nonce': nonce,
         binding_claim: binding_value,
     }
+    if iss is not None:
+        extra_claims['iss'] = iss
     terminal = not has_cnf
     typ = TYP_TERMINAL[0] if terminal else TYP_INTERMEDIATE[0]
 
@@ -96,6 +106,8 @@ def verify(
     prev_token: ParsedToken,
     expected_aud: str | None = None,
     expected_nonce: str | None = None,
+    *,
+    expected_iss: str | None = None,
 ) -> dict[str, Any]:
     """Verify a KB-SD-JWT hop.
 
@@ -105,7 +117,9 @@ def verify(
       - Exactly one of ``sd_hash`` / ``issuer_jwt_hash`` is present and
         matches the hash of ``prev_token``.
       - ``iat`` is present.
-      - If ``expected_aud`` / ``expected_nonce`` are provided, they match.
+      - If ``expected_aud`` / ``expected_nonce`` / ``expected_iss`` are
+        provided, they match (terminal hops only, mirroring the existing
+        ``aud``/``nonce`` enforcement scope).
       - Terminal hops do not contain ``cnf``; intermediate hops do.
     """
     typ = token.typ
@@ -130,6 +144,7 @@ def verify(
             payload,
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
+            expected_iss=expected_iss,
             token_label='KB-SD-JWT',
         )
     has_cnf = _delegate_payload_has_cnf(payload)

@@ -335,6 +335,32 @@ def test_temporal_clock_skew_within_tolerance(
     assert len(payloads) == 1
 
 
+def test_verify_chain_enforces_expected_iss_on_root(
+    user_key, user_public_key, agent_key
+):
+    """``expected_iss`` is matched against the root SD-JWT's ``iss`` claim."""
+    issuer_url = 'https://issuer.example.com'
+    root = sd_jwt.create(
+        payload=OpenPaymentMandate(constraints=[], cnf=make_cnf(agent_key)),
+        issuer_key=user_key,
+        iss=issuer_url,
+    ).sd_jwt_issuance
+
+    # Matching iss verifies cleanly.
+    verify_delegate_sd_jwt(
+        tokens=_parse_many([root]),
+        public_key_provider=lambda _token: user_public_key,
+        expected_iss=issuer_url,
+    )
+    # A mismatch on the root token raises before any chain walking happens.
+    with pytest.raises(ValueError, match='iss mismatch'):
+        verify_delegate_sd_jwt(
+            tokens=_parse_many([root]),
+            public_key_provider=lambda _token: user_public_key,
+            expected_iss='https://other.example.com',
+        )
+
+
 def test_delegation_chain_selective_disclosure(
     user_key,
     user_public_key,

@@ -248,3 +248,121 @@ def test_verify_rejects_nonce_mismatch(issuer_key):
             expected_aud='a',
             expected_nonce='wrong',
         )
+
+
+# ── iss claim issuance and verification ──────────────────────────────────
+
+
+_HOLDER_ISS = 'https://holder.example.com'
+
+
+def test_create_omits_iss_by_default(issuer_key):
+    """No ``iss`` claim is emitted unless the caller supplies one."""
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+    )
+    assert 'iss' not in _decode_jwt_payload(result.sd_jwt_issuance)
+
+
+def test_create_with_iss_emits_iss_claim(issuer_key):
+    """When ``iss`` is supplied it appears at the top level of the payload."""
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+        iss=_HOLDER_ISS,
+    )
+    assert _decode_jwt_payload(result.sd_jwt_issuance)['iss'] == _HOLDER_ISS
+
+
+def test_create_rejects_empty_iss(issuer_key):
+    """Empty ``iss`` is rejected, matching the ``aud``/``nonce`` precondition."""
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    with pytest.raises(ValueError, match="'iss' must be a non-empty string"):
+        _create(
+            prev_token=prev,
+            holder_key=holder,
+            payload=sample_payment_mandate(),
+            aud='a',
+            nonce='n',
+            iss='',
+        )
+
+
+def test_verify_with_expected_iss_passes(issuer_key):
+    """A matching ``expected_iss`` validates the terminal hop."""
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+        iss=_HOLDER_ISS,
+    )
+    payload = _verify(
+        result.sd_jwt_issuance,
+        prev,
+        issuer_key,
+        expected_aud='a',
+        expected_nonce='n',
+        expected_iss=_HOLDER_ISS,
+    )
+    assert payload['iss'] == _HOLDER_ISS
+
+
+def test_verify_rejects_iss_mismatch(issuer_key):
+    """A wrong ``expected_iss`` raises ``iss mismatch`` on the terminal hop."""
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+        iss=_HOLDER_ISS,
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        _verify(
+            result.sd_jwt_issuance,
+            prev,
+            issuer_key,
+            expected_aud='a',
+            expected_nonce='n',
+            expected_iss='https://other.example.com',
+        )
+
+
+def test_verify_rejects_missing_iss_when_expected(issuer_key):
+    """Opting in to ``expected_iss`` rejects tokens that omit ``iss``."""
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        _verify(
+            result.sd_jwt_issuance,
+            prev,
+            issuer_key,
+            expected_aud='a',
+            expected_nonce='n',
+            expected_iss=_HOLDER_ISS,
+        )

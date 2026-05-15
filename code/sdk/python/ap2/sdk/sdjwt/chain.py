@@ -125,12 +125,16 @@ def verify_chain(  # noqa: PLR0913  (public API; each kwarg is an independent ve
     expected_aud: str | None = None,
     expected_nonce: str | None = None,
     current_time: int | None = None,
+    *,
+    expected_iss: str | None = None,
 ) -> list[dict[str, Any]]:
     """Verify a dSD-JWT delegation chain and return per-hop effective payloads.
 
     Walks the chain from root:
 
-      - index 0 (root SD-JWT): verified with ``public_key_provider(token)``.
+      - index 0 (root SD-JWT): verified with ``public_key_provider(token)``,
+        enforcing ``expected_iss`` against the root JWT's ``iss`` claim when
+        provided.
       - index i (KB-SD-JWT): verified with the previous hop's ``cnf.jwk`` via
         :func:`ap2.sdk.sdjwt.kb_sd_jwt.verify`, enforcing ``expected_aud`` /
         ``expected_nonce`` on the terminal hop when provided.
@@ -147,7 +151,9 @@ def verify_chain(  # noqa: PLR0913  (public API; each kwarg is an independent ve
 
     root_token = parsed_tokens[0]
     current_key = public_key_provider(root_token)
-    root_payload = sd_jwt.verify(root_token.canonical, current_key)
+    root_payload = sd_jwt.verify(
+        root_token.canonical, current_key, expected_iss=expected_iss
+    )
     root_items = _effective_payloads(root_payload, root_token, 0, True)
     # KB hops verify with the previous hop's cnf.jwk. That key may only be
     # available after SD-JWT verification resolves delegate_payload disclosures,

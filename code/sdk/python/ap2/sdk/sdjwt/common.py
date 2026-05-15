@@ -289,12 +289,34 @@ def issue_sd_jwt(
     )
 
 
+def verify_iss(
+    payload: dict[str, Any],
+    expected_iss: str | None,
+    token_label: str,
+) -> None:
+    """Enforce that ``payload['iss']`` matches ``expected_iss`` when given.
+
+    A ``None`` ``expected_iss`` is a no-op: callers opt in to ``iss``
+    enforcement, mirroring the ``expected_aud``/``expected_nonce`` pattern.
+    When opted in, a missing ``iss`` claim is treated as a mismatch.
+    """
+    if expected_iss is None:
+        return
+    actual = payload.get('iss')
+    if actual != expected_iss:
+        raise ValueError(
+            f"{token_label} iss mismatch: expected '{expected_iss}',"
+            f" got '{actual}'"
+        )
+
+
 def verify_expected_claims(
     payload: dict[str, Any],
     *,
     expected_aud: str | None,
     expected_nonce: str | None,
     token_label: str,
+    expected_iss: str | None = None,
 ) -> None:
     """Validate common KB-SD-JWT claims after signature verification."""
     if 'iat' not in payload:
@@ -309,3 +331,4 @@ def verify_expected_claims(
             f"{token_label} nonce mismatch: expected '{expected_nonce}',"
             f" got '{payload.get('nonce')}'"
         )
+    verify_iss(payload, expected_iss, token_label)

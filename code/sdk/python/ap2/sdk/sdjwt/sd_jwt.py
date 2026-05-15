@@ -20,12 +20,14 @@ from sd_jwt.issuer import SDJWTIssuer
 from sd_jwt.verifier import SDJWTVerifier
 
 
-def create(
+def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal)
     payload: BaseModel,
     issuer_key: JWK,
     sd: DisclosureMetadata | None = None,
     add_decoy_claims: bool = False,
     serialization_format: str = 'compact',
+    *,
+    iss: str | None = None,
 ) -> SDJWTIssuer:
     """Sign a root SD-JWT for ``payload``.
 
@@ -40,6 +42,11 @@ def create(
         annotations.
       add_decoy_claims: Add decoy ``_sd`` digests (RFC 9901 §4.2.5).
       serialization_format: SD-JWT serialization format.
+      iss: Optional JWT ``iss`` (issuer) claim, an identifier for the entity
+        signing this token (typically a URL resolvable to its JWKS). When
+        provided it is added at the top level of the issuer JWT alongside
+        ``cnf`` so verifiers can fetch the issuer's keys per the Verifiable
+        Intent JWKS Endpoint Security model.
 
     Returns:
       An ``SDJWTIssuer`` whose ``.sd_jwt_issuance`` is the compact-serialized
@@ -49,7 +56,10 @@ def create(
     if sd is None:
         sd = DisclosureMetadata.from_model(payload)
 
-    sd_claims = common.selectively_disclosable_claims(delegate_claims, sd)
+    extra_claims = _iss_extra_claims(iss)
+    sd_claims = common.selectively_disclosable_claims(
+        delegate_claims, sd, extra_claims
+    )
     return common.issue_sd_jwt(
         claims=sd_claims,
         issuer_key=issuer_key,
@@ -64,12 +74,17 @@ def verify(
     issuer_public_key: JWK,
     expected_aud: str | None = None,
     expected_nonce: str | None = None,
+    *,
+    expected_iss: str | None = None,
 ) -> dict[str, Any]:
     """Verify an SD-JWT signature and return the fully-resolved payload.
 
     ``issuer_public_key`` MUST be a :class:`jwcrypto.jwk.JWK`. To verify with
     a ``cryptography`` EC public key (e.g. extracted from an ``x5c`` cert),
     wrap it via ``JWK.from_pyca(pub_key)`` first.
+
+    When ``expected_iss`` is provided, the resolved payload's ``iss`` claim
+    must match exactly; a missing ``iss`` is treated as a mismatch.
     """
 
     def cb_get_issuer_key(
@@ -85,4 +100,14 @@ def verify(
         expected_nonce=expected_nonce,
         serialization_format='compact',
     )
-    return verifier.get_verified_payload()
+    payload = verifier.get_verified_payload()
+    common.verify_iss(payload, expected_iss, 'SD-JWT')
+    return payload
+
+
+def _iss_extra_claims(iss: str | None) -> dict[str, Any] | None:
+    if iss is None:
+        return None
+    if not isinstance(iss, str) or not iss:
+        raise ValueError("'iss' must be a non-empty string when provided")
+    return {'iss': iss}
