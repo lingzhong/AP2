@@ -309,3 +309,25 @@ def verify_expected_claims(
             f"{token_label} nonce mismatch: expected '{expected_nonce}',"
             f" got '{payload.get('nonce')}'"
         )
+
+
+def verify_expected_issuer(
+    payload: dict[str, Any],
+    *,
+    expected_issuer: str | None,
+    token_label: str,
+) -> None:
+    """Validate the ``iss`` claim after signature verification.
+
+    When ``expected_issuer`` is provided, the payload MUST carry an ``iss``
+    matching it. A missing ``iss`` is treated as a mismatch so callers
+    that opt into issuer pinning cannot be silently downgraded.
+    """
+    if expected_issuer is None:
+        return
+    actual = payload.get('iss')
+    if actual != expected_issuer:
+        raise ValueError(
+            f"{token_label} iss mismatch: expected '{expected_issuer}',"
+            f" got '{actual}'"
+        )

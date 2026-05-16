@@ -248,3 +248,86 @@ def test_verify_rejects_nonce_mismatch(issuer_key):
             expected_aud='a',
             expected_nonce='wrong',
         )
+
+
+# ── `iss` claim issuance and verification ────────────────────────────────
+
+
+def test_create_with_issuer_emits_iss(issuer_key):
+    """Hop ``issuer`` argument lands as ``iss`` in the payload."""
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+        issuer='https://holder.example/ap2',
+    )
+    payload = _decode_jwt_payload(result.sd_jwt_issuance)
+    assert payload['iss'] == 'https://holder.example/ap2'
+
+
+def test_verify_accepts_matching_expected_issuer(issuer_key):
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+        issuer='https://holder.example/ap2',
+    )
+    _verify(
+        result.sd_jwt_issuance,
+        prev,
+        issuer_key,
+        expected_aud='a',
+        expected_nonce='n',
+        expected_issuer='https://holder.example/ap2',
+    )
+
+
+def test_verify_rejects_mismatched_expected_issuer(issuer_key):
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+        issuer='https://holder.example/ap2',
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        _verify(
+            result.sd_jwt_issuance,
+            prev,
+            issuer_key,
+            expected_aud='a',
+            expected_nonce='n',
+            expected_issuer='https://other.example/ap2',
+        )
+
+
+def test_verify_rejects_missing_iss_when_expected(issuer_key):
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        _verify(
+            result.sd_jwt_issuance,
+            prev,
+            issuer_key,
+            expected_aud='a',
+            expected_nonce='n',
+            expected_issuer='https://holder.example/ap2',
+        )
