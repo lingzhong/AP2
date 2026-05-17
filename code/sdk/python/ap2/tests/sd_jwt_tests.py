@@ -71,6 +71,78 @@ def test_create_emits_no_kb_binding_claims(issuer_key, issuer_public_key):
     assert 'issuer_jwt_hash' not in resolved
 
 
+# ── iss claim (RFC 7519 §4.1.1) ──────────────────────────────────────────
+
+
+def test_create_omits_iss_when_not_provided(issuer_key, issuer_public_key):
+    """Without an explicit ``iss``, no top-level issuer claim is emitted."""
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
+    assert 'iss' not in resolved
+
+
+def test_create_emits_iss_as_visible_top_level_claim(
+    issuer_key, issuer_public_key
+):
+    """``iss`` round-trips and is not hidden behind selective disclosure."""
+    iss = 'https://issuer.example.com'
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, iss=iss
+    )
+    resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
+    assert resolved['iss'] == iss
+    # iss must be in the issuer-signed JWT itself, not inside a disclosure,
+    # so that JWKS-based key resolution can read it before signature verify.
+    parsed = parse_token(issuer.sd_jwt_issuance)
+    assert parsed.payload.get('iss') == iss
+
+
+def test_create_rejects_empty_iss(issuer_key):
+    """An empty ``iss`` is a programming error, not a wire-format choice."""
+    with pytest.raises(ValueError, match='iss must be a non-empty string'):
+        sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key, iss='')
+
+
+def test_verify_enforces_expected_iss(issuer_key, issuer_public_key):
+    """``expected_iss`` matches the embedded ``iss`` on a happy-path token."""
+    iss = 'https://issuer.example.com'
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, iss=iss
+    )
+    resolved = sd_jwt.verify(
+        issuer.sd_jwt_issuance, issuer_public_key, expected_iss=iss
+    )
+    assert resolved['iss'] == iss
+
+
+def test_verify_rejects_iss_mismatch(issuer_key, issuer_public_key):
+    """A token's ``iss`` MUST equal ``expected_iss`` when one is requested."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(),
+        issuer_key=issuer_key,
+        iss='https://attacker.example.com',
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        sd_jwt.verify(
+            issuer.sd_jwt_issuance,
+            issuer_public_key,
+            expected_iss='https://issuer.example.com',
+        )
+
+
+def test_verify_rejects_missing_iss_when_expected(
+    issuer_key, issuer_public_key
+):
+    """A token issued without ``iss`` cannot satisfy ``expected_iss``."""
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    with pytest.raises(ValueError, match='iss mismatch'):
+        sd_jwt.verify(
+            issuer.sd_jwt_issuance,
+            issuer_public_key,
+            expected_iss='https://issuer.example.com',
+        )
+
+
 # ── SdJwtMandate typed wrapper (uses sd_jwt.verify under the hood) ───────
 
 
@@ -101,6 +173,28 @@ def test_sdjwt_mandate_malformed_token_raises():
     key = ec.generate_private_key(ec.SECP256R1()).public_key()
     with pytest.raises(Exception):
         SdJwtMandate.from_sd_jwt('not-a-valid-sd-jwt~', key, PaymentMandate)
+
+
+def test_sdjwt_mandate_propagates_expected_iss(issuer_key, issuer_public_key):
+    """``from_sd_jwt`` enforces ``expected_iss`` end-to-end."""
+    iss = 'https://issuer.example.com'
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, iss=iss
+    )
+    parsed = SdJwtMandate.from_sd_jwt(
+        issuer.sd_jwt_issuance,
+        issuer_public_key,
+        PaymentMandate,
+        expected_iss=iss,
+    )
+    assert parsed.mandate_payload.transaction_id == 'tx_123'
+    with pytest.raises(ValueError, match='iss mismatch'):
+        SdJwtMandate.from_sd_jwt(
+            issuer.sd_jwt_issuance,
+            issuer_public_key,
+            PaymentMandate,
+            expected_iss='https://other.example.com',
+        )
 
 
 def test_parse_token_rejects_leading_separator():
