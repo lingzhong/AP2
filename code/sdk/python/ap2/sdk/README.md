@@ -84,13 +84,37 @@ are free to change). Pick the mode via
 
 | Method | What it does |
 | --- | --- |
-| `create(payloads, issuer_key, sd=None)` | Sign a root SD-JWT via `sd_jwt.create`. `sd=None` auto-derives selective disclosure from the payload model's `x-selectively-disclosable-*` annotations. |
-| `present(holder_key, mandate_token, payloads, claims_to_disclose=None, nonce=None, aud=None, hash_mode="sd_hash")` | Append one delegation hop on top of `mandate_token` via `kb_sd_jwt.create`. Open mandates with `cnf` create intermediate hops; closed mandates create terminal hops. Pass `hash_mode="issuer_jwt_hash"` to let the next delegate redact disclosures from the preceding SD-JWT. Call again on the result for more hops. |
-| `verify(token, key_or_provider, payload_type=None, expected_aud=None, expected_nonce=None, ...)` | Unified verifier via `chain.verify_chain`. `token` can be a single SD-JWT or any-depth `~~`-joined chain. Returns `SdJwtMandate[T]` for single, `list[dict]` of per-token effective payloads for chains. |
+| `create(payloads, issuer_key, sd=None, iss=None)` | Sign a root SD-JWT via `sd_jwt.create`. `sd=None` auto-derives selective disclosure from the payload model's `x-selectively-disclosable-*` annotations. Set `iss` to identify the issuer (RFC 7519 `iss` claim) so verifiers can pin tokens via `expected_iss`. |
+| `present(holder_key, mandate_token, payloads, claims_to_disclose=None, nonce=None, aud=None, hash_mode="sd_hash", iss=None)` | Append one delegation hop on top of `mandate_token` via `kb_sd_jwt.create`. Open mandates with `cnf` create intermediate hops; closed mandates create terminal hops. Pass `hash_mode="issuer_jwt_hash"` to let the next delegate redact disclosures from the preceding SD-JWT. `iss` identifies this hop's signer. Call again on the result for more hops. |
+| `verify(token, key_or_provider, payload_type=None, expected_aud=None, expected_nonce=None, expected_iss=None, ...)` | Unified verifier via `chain.verify_chain`. `token` can be a single SD-JWT or any-depth `~~`-joined chain. `expected_iss` enforces the root SD-JWT's `iss` claim; a missing or mismatching `iss` is rejected. Returns `SdJwtMandate[T]` for single, `list[dict]` of per-token effective payloads for chains. |
 | `get_closed_mandate_jwt(token)` | The leaf JWT of the chain (last `~~` segment, before any `~`). Its `sha256` is the canonical receipt `reference` — stable across depth and disclosure choices. |
 
 `claims_to_disclose` in `present()`: `None` → reveal all, `{}` → reveal
 nothing, dict → reveal named fields.
+
+### Pinning the issuer with `iss` / `expected_iss`
+
+The root SD-JWT carries a `cnf` claim binding the next delegate, but the
+signed payload does not by default identify *which* issuer minted it.
+Provide `iss` at creation time and `expected_iss` at verification to
+fail closed when a token is presented from an unexpected issuer
+identity, even if its signature is valid under a key known to the
+verifier:
+
+```python
+chain = client.create(
+    payloads=[open_mandate],
+    issuer_key=bank_jwk,
+    iss="https://bank.example/ap2",
+)
+
+# Verifier rejects tokens that omit ``iss`` or carry a different one.
+client.verify(
+    token=chain,
+    key_or_provider=lambda _t: bank_pub,
+    expected_iss="https://bank.example/ap2",
+)
+```
 
 ### `ReceiptClient`
 

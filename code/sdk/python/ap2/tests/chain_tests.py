@@ -191,6 +191,105 @@ def test_verify_single_token_wrong_key(user_key):
         )
 
 
+def test_chain_expected_iss_enforced_on_root(
+    user_key,
+    user_public_key,
+    agent_key,
+    holder,
+):
+    """Chain-level ``expected_iss`` matches the root SD-JWT issuer claim."""
+    client = MandateClient()
+    open_tok = client.create(
+        payloads=[
+            OpenPaymentMandate(constraints=[], cnf=make_cnf(agent_key)),
+        ],
+        issuer_key=user_key,
+        iss='bank-a',
+    )
+    tok_chain = holder.present(
+        holder_key=agent_key,
+        mandate_token=open_tok,
+        payloads=[sample_payment_mandate()],
+        aud='merchant',
+        nonce='merchant-nonce',
+    )
+    # Matching ``expected_iss`` round-trips without raising. ``iss`` is a
+    # top-level JWT claim, so it is not in the returned effective payloads
+    # (which are resolved from ``delegate_payload[0]``); a successful
+    # verify() call is the assertion.
+    payloads = client.verify(
+        token=tok_chain,
+        key_or_provider=lambda _token: user_public_key,
+        expected_aud='merchant',
+        expected_nonce='merchant-nonce',
+        expected_iss='bank-a',
+    )
+    assert payloads[0]['vct'] == 'mandate.payment.open.1'
+
+
+def test_chain_expected_iss_rejects_root_mismatch(
+    user_key,
+    user_public_key,
+    agent_key,
+    holder,
+):
+    """A root token signed with the wrong ``iss`` is rejected by the chain."""
+    client = MandateClient()
+    open_tok = client.create(
+        payloads=[
+            OpenPaymentMandate(constraints=[], cnf=make_cnf(agent_key)),
+        ],
+        issuer_key=user_key,
+        iss='bank-a',
+    )
+    tok_chain = holder.present(
+        holder_key=agent_key,
+        mandate_token=open_tok,
+        payloads=[sample_payment_mandate()],
+        aud='merchant',
+        nonce='merchant-nonce',
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        client.verify(
+            token=tok_chain,
+            key_or_provider=lambda _token: user_public_key,
+            expected_aud='merchant',
+            expected_nonce='merchant-nonce',
+            expected_iss='bank-b',
+        )
+
+
+def test_chain_expected_iss_rejects_missing_iss(
+    user_key,
+    user_public_key,
+    agent_key,
+    holder,
+):
+    """A root token without ``iss`` cannot satisfy chain-level ``expected_iss``."""
+    client = MandateClient()
+    open_tok = client.create(
+        payloads=[
+            OpenPaymentMandate(constraints=[], cnf=make_cnf(agent_key)),
+        ],
+        issuer_key=user_key,
+    )
+    tok_chain = holder.present(
+        holder_key=agent_key,
+        mandate_token=open_tok,
+        payloads=[sample_payment_mandate()],
+        aud='merchant',
+        nonce='merchant-nonce',
+    )
+    with pytest.raises(ValueError, match="missing required 'iss' claim"):
+        client.verify(
+            token=tok_chain,
+            key_or_provider=lambda _token: user_public_key,
+            expected_aud='merchant',
+            expected_nonce='merchant-nonce',
+            expected_iss='bank-a',
+        )
+
+
 # ── verify_delegate_sd_jwt: delegation chain ─────────────────────────────
 
 

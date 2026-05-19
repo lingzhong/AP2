@@ -40,6 +40,7 @@ def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal
     nonce: str,
     sd: DisclosureMetadata | None = None,
     hash_mode: HashMode = 'sd_hash',
+    iss: str | None = None,
     add_decoy_claims: bool = False,
     serialization_format: str = 'compact',
 ) -> SDJWTIssuer:
@@ -53,6 +54,9 @@ def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal
       nonce: Nonce from the verifier/next delegate.
       sd: Optional selective-disclosure metadata; ``None`` auto-derives.
       hash_mode: Binding mode against ``prev_token``.
+      iss: Optional RFC 7519 ``iss`` claim identifying this hop's signer.
+        Emitted as a top-level KB-SD-JWT claim alongside ``iat``/``aud``/
+        ``nonce`` when provided.
       add_decoy_claims: Add decoy ``_sd`` digests.
       serialization_format: SD-JWT serialization format.
 
@@ -76,6 +80,8 @@ def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal
         'nonce': nonce,
         binding_claim: binding_value,
     }
+    if iss is not None:
+        extra_claims['iss'] = iss
     terminal = not has_cnf
     typ = TYP_TERMINAL[0] if terminal else TYP_INTERMEDIATE[0]
 
@@ -96,6 +102,7 @@ def verify(
     prev_token: ParsedToken,
     expected_aud: str | None = None,
     expected_nonce: str | None = None,
+    expected_iss: str | None = None,
 ) -> dict[str, Any]:
     """Verify a KB-SD-JWT hop.
 
@@ -106,6 +113,8 @@ def verify(
         matches the hash of ``prev_token``.
       - ``iat`` is present.
       - If ``expected_aud`` / ``expected_nonce`` are provided, they match.
+      - If ``expected_iss`` is provided, the hop's ``iss`` claim must equal
+        it; a missing ``iss`` is rejected.
       - Terminal hops do not contain ``cnf``; intermediate hops do.
     """
     typ = token.typ
@@ -130,7 +139,12 @@ def verify(
             payload,
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
+            expected_iss=expected_iss,
             token_label='KB-SD-JWT',
+        )
+    elif expected_iss is not None:
+        common.verify_expected_iss(
+            payload, expected_iss=expected_iss, token_label='KB-SD-JWT'
         )
     has_cnf = _delegate_payload_has_cnf(payload)
     if typ in TYP_TERMINAL and has_cnf:
