@@ -289,6 +289,23 @@ def issue_sd_jwt(
     )
 
 
+def verify_issuer(payload: dict[str, Any], expected_issuer: str | None) -> None:
+    """Enforce the SD-JWT ``iss`` claim against an expected issuer.
+
+    No-op when ``expected_issuer`` is ``None``. Otherwise the payload's ``iss``
+    claim MUST be present and match exactly, so a verifier can trust that the
+    token came from the issuer whose JWKS endpoint it resolved the key from
+    (Verifiable Intent security model §3.1).
+    """
+    if expected_issuer is None:
+        return
+    actual = payload.get('iss')
+    if actual != expected_issuer:
+        raise ValueError(
+            f"iss mismatch: expected '{expected_issuer}', got {actual!r}"
+        )
+
+
 def verify_expected_claims(
     payload: dict[str, Any],
     *,

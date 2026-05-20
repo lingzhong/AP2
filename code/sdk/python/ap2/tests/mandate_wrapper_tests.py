@@ -98,6 +98,42 @@ def test_compute_sd_hash_of_issued_mandate(issuer_key):
     assert len(h) > 0
 
 
+# ── iss claim plumbing through the facade ──────────────────────────────
+
+
+def test_create_with_issuer_verifies_with_expected_issuer(
+    issuer_key, issuer_public_key
+):
+    """``create(issuer=)`` round-trips through ``verify(expected_issuer=)``."""
+    client = MandateClient()
+    payload = PaymentMandate(
+        transaction_id='tx_iss',
+        payee=Merchant(name='Shop', id='s-1'),
+        payment_amount=Amount(amount=1000, currency='USD'),
+        payment_instrument=PaymentInstrument(id='pi-1', type='credit'),
+    )
+    issuer_url = 'https://issuer.example.com'
+    token = client.create(
+        payloads=[payload], issuer_key=issuer_key, issuer=issuer_url
+    )
+
+    mandate = client.verify(
+        token=token,
+        key_or_provider=issuer_public_key,
+        payload_type=PaymentMandate,
+        expected_issuer=issuer_url,
+    )
+    assert mandate.mandate_payload.transaction_id == 'tx_iss'
+
+    with pytest.raises(ValueError, match='iss mismatch'):
+        client.verify(
+            token=token,
+            key_or_provider=issuer_public_key,
+            payload_type=PaymentMandate,
+            expected_issuer='https://attacker.example',
+        )
+
+
 # ── from_model / auto-SD tests ─────────────────────────────────────────
 
 

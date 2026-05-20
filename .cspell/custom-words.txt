@@ -11,6 +11,7 @@ androidx
 Applebot
 appname
 ASGI
+basemodel
 bazel
 Blackhawk
 Boku
@@ -132,6 +133,7 @@ proguard
 Proguard
 prometheus
 protoc
+pyca
 pyflow
 pymdownx
 pypa
@@ -149,6 +151,9 @@ ropeproject
 RPCURL
 Rulebook
 screenreaders
+sdjwt
+SDJWT
+SECP
 setlocal
 sharedpref
 Shopcider

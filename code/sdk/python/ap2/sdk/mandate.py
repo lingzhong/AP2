@@ -158,19 +158,22 @@ class MandateClient:
         payloads: list[Any],
         issuer_key: JWK,
         sd: DisclosureMetadata | None = None,
+        issuer: str | None = None,
     ) -> str:
         """Sign a root SD-JWT for ``payloads[0]``.
 
         See :func:`ap2.sdk.sdjwt.sd_jwt.create` for details. ``sd=None``
         auto-derives selective-disclosure metadata from the payload model's
-        annotations.
+        annotations. ``issuer``, when given, is emitted as a top-level ``iss``
+        claim so verifiers can resolve the issuer's JWKS endpoint.
         """
-        issuer = sd_jwt.create(
+        created = sd_jwt.create(
             payload=payloads[0],
             issuer_key=issuer_key,
             sd=sd,
+            issuer=issuer,
         )
-        return issuer.sd_jwt_issuance
+        return created.sd_jwt_issuance
 
     def verify(  # noqa: PLR0913  (public API: each kwarg is independent input)
         self,
@@ -179,6 +182,7 @@ class MandateClient:
         payload_type: type[T] | None = None,
         expected_aud: str | None = None,
         expected_nonce: str | None = None,
+        expected_issuer: str | None = None,
         clock_skew_seconds: int = 300,
         current_time: int | None = None,
     ) -> Mandate[T] | list[dict[str, Any]]:
@@ -191,9 +195,10 @@ class MandateClient:
           chain.
 
         Wrap a ``cryptography`` EC public key with ``JWK.from_pyca(pub)`` before
-        passing it in. Returns an :class:`SdJwtMandate[T]` for single tokens
-        when ``payload_type`` is given, otherwise a list of per-hop effective
-        payload dicts.
+        passing it in. When ``expected_issuer`` is provided, the root token's
+        ``iss`` claim MUST be present and match it. Returns an
+        :class:`SdJwtMandate[T]` for single tokens when ``payload_type`` is
+        given, otherwise a list of per-hop effective payload dicts.
         """
         tokens = token.split('~~')
         is_single = len(tokens) == 1
@@ -259,6 +264,7 @@ class MandateClient:
             clock_skew_seconds=clock_skew_seconds,
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
+            expected_issuer=expected_issuer,
             current_time=current_time,
         )
 

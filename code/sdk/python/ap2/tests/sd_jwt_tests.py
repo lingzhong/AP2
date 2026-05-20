@@ -71,6 +71,78 @@ def test_create_emits_no_kb_binding_claims(issuer_key, issuer_public_key):
     assert 'issuer_jwt_hash' not in resolved
 
 
+# ── iss claim issuance + verification ────────────────────────────────────
+
+
+_ISS = 'https://issuer.example.com'
+
+
+def test_create_emits_iss_when_issuer_provided(issuer_key, issuer_public_key):
+    """``issuer=`` is emitted as a top-level, always-visible ``iss`` claim."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, issuer=_ISS
+    )
+    resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
+    assert resolved['iss'] == _ISS
+
+
+def test_create_omits_iss_by_default(issuer_key, issuer_public_key):
+    """No ``iss`` claim is added unless an issuer is supplied."""
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
+    assert 'iss' not in resolved
+
+
+def test_iss_is_not_selectively_disclosable(issuer_key, issuer_public_key):
+    """``iss`` stays visible even for payloads that carry SD annotations."""
+    dummy_key = ec.generate_private_key(ec.SECP256R1())
+    model = OpenPaymentMandate(
+        constraints=[], cnf=make_cnf(dummy_key.public_key())
+    )
+    issuer = sd_jwt.create(payload=model, issuer_key=issuer_key, issuer=_ISS)
+    # Read the raw issuer JWT payload: a disclosable claim would live behind an
+    # ``_sd`` digest, not as a plaintext ``iss`` claim.
+    raw_payload = parse_token(issuer.sd_jwt_issuance).payload
+    assert raw_payload['iss'] == _ISS
+
+
+def test_verify_accepts_matching_expected_issuer(issuer_key, issuer_public_key):
+    """``expected_issuer`` matching the token's ``iss`` verifies cleanly."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, issuer=_ISS
+    )
+    resolved = sd_jwt.verify(
+        issuer.sd_jwt_issuance, issuer_public_key, expected_issuer=_ISS
+    )
+    assert resolved['iss'] == _ISS
+
+
+def test_verify_rejects_issuer_mismatch(issuer_key, issuer_public_key):
+    """A token whose ``iss`` differs from ``expected_issuer`` is rejected."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, issuer=_ISS
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        sd_jwt.verify(
+            issuer.sd_jwt_issuance,
+            issuer_public_key,
+            expected_issuer='https://attacker.example',
+        )
+
+
+def test_verify_rejects_missing_iss_when_expected(
+    issuer_key, issuer_public_key
+):
+    """Requiring an issuer fails when the token carries no ``iss`` claim."""
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    with pytest.raises(ValueError, match='iss mismatch'):
+        sd_jwt.verify(
+            issuer.sd_jwt_issuance,
+            issuer_public_key,
+            expected_issuer=_ISS,
+        )
+
+
 # ── SdJwtMandate typed wrapper (uses sd_jwt.verify under the hood) ───────
 
 
