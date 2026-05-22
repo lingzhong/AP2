@@ -82,6 +82,7 @@ JAVACMD
 jetbrains
 Jetpack
 jvmargs
+JWKS
 Kaia
 keepattributes
 keepclassmembers
