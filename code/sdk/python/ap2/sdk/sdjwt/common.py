@@ -295,6 +295,7 @@ def verify_expected_claims(
     expected_aud: str | None,
     expected_nonce: str | None,
     token_label: str,
+    expected_iss: str | None = None,
 ) -> None:
     """Validate common KB-SD-JWT claims after signature verification."""
     if 'iat' not in payload:
@@ -308,4 +309,28 @@ def verify_expected_claims(
         raise ValueError(
             f"{token_label} nonce mismatch: expected '{expected_nonce}',"
             f" got '{payload.get('nonce')}'"
+        )
+    verify_iss(payload, expected_iss=expected_iss, token_label=token_label)
+
+
+def verify_iss(
+    payload: dict[str, Any],
+    *,
+    expected_iss: str | None,
+    token_label: str,
+) -> None:
+    """Validate the ``iss`` (issuer) claim against an expected value.
+
+    The Verifiable Intent JWKS Endpoint Security guidance recommends including
+    ``iss`` so verifiers can resolve the issuer's JWKS. When ``expected_iss``
+    is ``None`` the claim is not enforced; when provided, the token's ``iss``
+    must be present and equal.
+    """
+    if expected_iss is None:
+        return
+    actual_iss = payload.get('iss')
+    if actual_iss != expected_iss:
+        raise ValueError(
+            f"{token_label} iss mismatch: expected '{expected_iss}',"
+            f" got '{actual_iss}'"
         )

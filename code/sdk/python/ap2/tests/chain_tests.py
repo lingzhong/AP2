@@ -262,6 +262,60 @@ def test_delegation_chain_cnf_mismatch(
         )
 
 
+# ── verify_delegate_sd_jwt: iss enforcement on the root hop ──────────────
+
+
+def test_chain_root_iss_match(user_key, user_public_key, agent_key, holder):
+    """``expected_iss`` matches the root token's ``iss`` claim."""
+    client = MandateClient()
+    open_tok = client.create(
+        payloads=[OpenPaymentMandate(constraints=[], cnf=make_cnf(agent_key))],
+        issuer_key=user_key,
+        iss='https://issuer.example',
+    )
+    tok_chain = holder.present(
+        holder_key=agent_key,
+        mandate_token=open_tok,
+        payloads=[sample_payment_mandate()],
+        aud='merchant',
+        nonce='merchant-nonce',
+    )
+
+    holder.verify(
+        token=tok_chain,
+        key_or_provider=lambda _token: user_public_key,
+        expected_aud='merchant',
+        expected_nonce='merchant-nonce',
+        expected_iss='https://issuer.example',
+    )
+
+
+def test_chain_root_iss_mismatch(user_key, user_public_key, agent_key, holder):
+    """``expected_iss`` against a wrong root ``iss`` raises."""
+    client = MandateClient()
+    open_tok = client.create(
+        payloads=[OpenPaymentMandate(constraints=[], cnf=make_cnf(agent_key))],
+        issuer_key=user_key,
+        iss='https://issuer.example',
+    )
+    tok_chain = holder.present(
+        holder_key=agent_key,
+        mandate_token=open_tok,
+        payloads=[sample_payment_mandate()],
+        aud='merchant',
+        nonce='merchant-nonce',
+    )
+
+    with pytest.raises(ValueError, match='iss mismatch'):
+        holder.verify(
+            token=tok_chain,
+            key_or_provider=lambda _token: user_public_key,
+            expected_aud='merchant',
+            expected_nonce='merchant-nonce',
+            expected_iss='https://other.example',
+        )
+
+
 # ── verify_delegate_sd_jwt: temporal validity ─────────────────────────────
 
 
