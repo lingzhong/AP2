@@ -158,17 +158,21 @@ class MandateClient:
         payloads: list[Any],
         issuer_key: JWK,
         sd: DisclosureMetadata | None = None,
+        iss: str | None = None,
     ) -> str:
         """Sign a root SD-JWT for ``payloads[0]``.
 
         See :func:`ap2.sdk.sdjwt.sd_jwt.create` for details. ``sd=None``
         auto-derives selective-disclosure metadata from the payload model's
-        annotations.
+        annotations. Pass ``iss`` to include a JWT issuer identifier
+        (RFC 7519 §4.1.1) so verifiers can pin the SD-JWT to a known
+        issuer JWKS (Verifiable Intent §3.1).
         """
         issuer = sd_jwt.create(
             payload=payloads[0],
             issuer_key=issuer_key,
             sd=sd,
+            iss=iss,
         )
         return issuer.sd_jwt_issuance
 
@@ -181,6 +185,7 @@ class MandateClient:
         expected_nonce: str | None = None,
         clock_skew_seconds: int = 300,
         current_time: int | None = None,
+        expected_iss: str | None = None,
     ) -> Mandate[T] | list[dict[str, Any]]:
         """Unified verifier for single tokens and ``~~``-joined chains.
 
@@ -194,6 +199,10 @@ class MandateClient:
         passing it in. Returns an :class:`SdJwtMandate[T]` for single tokens
         when ``payload_type`` is given, otherwise a list of per-hop effective
         payload dicts.
+
+        When ``expected_iss`` is provided, the root token's ``iss`` claim
+        (RFC 7519 §4.1.1) must equal it; this lets relying parties pin a
+        verified SD-JWT to a known issuer identifier.
         """
         tokens = token.split('~~')
         is_single = len(tokens) == 1
@@ -260,6 +269,7 @@ class MandateClient:
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
             current_time=current_time,
+            expected_iss=expected_iss,
         )
 
         _log_event(

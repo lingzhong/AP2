@@ -323,6 +323,69 @@ def test_present_closed_payload_creates_terminal_kb_sd_jwt(issuer_key):
     assert _decode_jwt_header(new_hop)['typ'] == 'kb+sd-jwt'
 
 
+def test_mandate_client_create_threads_iss_into_payload(
+    issuer_key, issuer_public_key
+):
+    """MandateClient.create surfaces ``iss`` so verifiers can match it."""
+    payload = PaymentMandate(
+        transaction_id='tx_iss',
+        payee=Merchant(name='Shop', id='s-1'),
+        payment_amount=Amount(amount=1000, currency='USD'),
+        payment_instrument=PaymentInstrument(id='pi-1', type='credit'),
+    )
+    token = MandateClient().create(
+        payloads=[payload],
+        issuer_key=issuer_key,
+        iss='https://issuer.example.com',
+    )
+    mandate = MandateClient().verify(
+        token=token,
+        key_or_provider=issuer_public_key,
+        payload_type=PaymentMandate,
+        expected_iss='https://issuer.example.com',
+    )
+    assert mandate.mandate_payload.transaction_id == 'tx_iss'
+
+
+def test_mandate_client_verify_rejects_iss_mismatch_on_root(
+    issuer_key, issuer_public_key
+):
+    """Chain verify enforces ``expected_iss`` on the root token."""
+    holder_key = JWK.generate(kty='EC', crv='P-256')
+    open_payload = OpenPaymentMandate(constraints=[], cnf=make_cnf(holder_key))
+    open_jwt = MandateClient().create(
+        payloads=[open_payload],
+        issuer_key=issuer_key,
+        iss='https://issuer.example.com',
+    )
+
+    closed_payload = PaymentMandate(
+        transaction_id='tx_iss_chain',
+        payee=Merchant(id='m-1', name='Shop'),
+        payment_amount=Amount(amount=10, currency='USD'),
+        payment_instrument=PaymentInstrument(id='pi-1', type='credit'),
+    )
+    presented = MandateClient().present(
+        holder_key=holder_key,
+        mandate_token=open_jwt,
+        payloads=[closed_payload],
+        aud='merchant',
+        nonce='n-1',
+    )
+
+    def key_provider(_token):
+        return issuer_public_key
+
+    with pytest.raises(ValueError, match='iss mismatch'):
+        MandateClient().verify(
+            token=presented,
+            key_or_provider=key_provider,
+            expected_aud='merchant',
+            expected_nonce='n-1',
+            expected_iss='https://other.example.com',
+        )
+
+
 def test_present_hash_mode_plumbs_through_to_primitive(issuer_key):
     """``hash_mode='issuer_jwt_hash'`` shows up as issuer_jwt_hash in the new hop."""
     import base64 as _b64

@@ -202,3 +202,81 @@ def test_create_picks_up_sd_annotations(issuer_key, issuer_public_key):
     issuer = sd_jwt.create(payload=model, issuer_key=issuer_key)
     resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
     assert 'delegate_payload' in resolved
+
+
+# ── iss (issuer) claim ───────────────────────────────────────────────────
+
+
+def test_create_omits_iss_by_default(issuer_key, issuer_public_key):
+    """``create`` does not inject an ``iss`` claim when none is supplied."""
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
+    assert 'iss' not in resolved
+
+
+def test_create_with_iss_sets_payload_claim(issuer_key, issuer_public_key):
+    """``iss`` round-trips into the verified payload as a top-level claim."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(),
+        issuer_key=issuer_key,
+        iss='https://issuer.example.com',
+    )
+    resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
+    assert resolved.get('iss') == 'https://issuer.example.com'
+
+
+def test_verify_accepts_matching_expected_iss(issuer_key, issuer_public_key):
+    """``verify`` succeeds when ``expected_iss`` matches the token's ``iss``."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(),
+        issuer_key=issuer_key,
+        iss='https://issuer.example.com',
+    )
+    resolved = sd_jwt.verify(
+        issuer.sd_jwt_issuance,
+        issuer_public_key,
+        expected_iss='https://issuer.example.com',
+    )
+    assert resolved.get('iss') == 'https://issuer.example.com'
+
+
+def test_verify_rejects_iss_mismatch(issuer_key, issuer_public_key):
+    """``verify`` raises when the token's ``iss`` does not match the expected."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(),
+        issuer_key=issuer_key,
+        iss='https://issuer.example.com',
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        sd_jwt.verify(
+            issuer.sd_jwt_issuance,
+            issuer_public_key,
+            expected_iss='https://other.example.com',
+        )
+
+
+def test_verify_rejects_missing_iss_when_expected(
+    issuer_key, issuer_public_key
+):
+    """``verify`` raises when ``expected_iss`` is set but the token has none."""
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    with pytest.raises(ValueError, match='iss mismatch'):
+        sd_jwt.verify(
+            issuer.sd_jwt_issuance,
+            issuer_public_key,
+            expected_iss='https://issuer.example.com',
+        )
+
+
+def test_verify_ignores_iss_when_no_expectation(
+    issuer_key, issuer_public_key
+):
+    """``verify`` does not enforce ``iss`` when ``expected_iss`` is ``None``."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(),
+        issuer_key=issuer_key,
+        iss='https://issuer.example.com',
+    )
+    # No ``expected_iss`` argument — verification must succeed regardless.
+    resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
+    assert resolved.get('iss') == 'https://issuer.example.com'
