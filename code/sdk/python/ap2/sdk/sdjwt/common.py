@@ -294,6 +294,7 @@ def verify_expected_claims(
     *,
     expected_aud: str | None,
     expected_nonce: str | None,
+    expected_iss: str | None = None,
     token_label: str,
 ) -> None:
     """Validate common KB-SD-JWT claims after signature verification."""
@@ -308,4 +309,28 @@ def verify_expected_claims(
         raise ValueError(
             f"{token_label} nonce mismatch: expected '{expected_nonce}',"
             f" got '{payload.get('nonce')}'"
+        )
+    verify_iss_claim(payload, expected_iss, token_label)
+
+
+def verify_iss_claim(
+    payload: dict[str, Any],
+    expected_iss: str | None,
+    token_label: str,
+) -> None:
+    """Enforce the ``iss`` claim when ``expected_iss`` is provided.
+
+    Per RFC 7519 §4.1.1, ``iss`` identifies the principal that signed the
+    JWT. AP2 verifiers that resolve signing keys via a JWKS endpoint use
+    this claim to choose the right key set, so callers can pin the expected
+    value here. A ``None`` ``expected_iss`` skips the check, preserving
+    backward compatibility for callers that don't enforce issuer identity.
+    """
+    if expected_iss is None:
+        return
+    actual = payload.get('iss')
+    if actual != expected_iss:
+        raise ValueError(
+            f"{token_label} iss mismatch: expected '{expected_iss}',"
+            f" got '{actual}'"
         )
