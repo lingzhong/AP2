@@ -228,6 +228,51 @@ def test_delegation_chain_cnf_binding(
     assert payloads[1]['transaction_id'] == 'tx_1'
 
 
+def test_chain_root_expected_iss_enforced(
+    user_key,
+    user_public_key,
+    agent_key,
+    holder,
+):
+    """``expected_iss`` is enforced on the chain root and propagated to verify."""
+    iss = 'https://issuer.example.com'
+    client = MandateClient()
+    open_tok = client.create(
+        payloads=[
+            OpenPaymentMandate(constraints=[], cnf=make_cnf(agent_key)),
+        ],
+        issuer_key=user_key,
+        iss=iss,
+    )
+    tok_chain = holder.present(
+        holder_key=agent_key,
+        mandate_token=open_tok,
+        payloads=[sample_payment_mandate()],
+        aud='merchant',
+        nonce='merchant-nonce',
+    )
+
+    # Matching iss verifies.
+    payloads = holder.verify(
+        token=tok_chain,
+        key_or_provider=lambda _token: user_public_key,
+        expected_aud='merchant',
+        expected_nonce='merchant-nonce',
+        expected_iss=iss,
+    )
+    assert payloads[0]['vct'] == 'mandate.payment.open.1'
+
+    # Mismatching iss raises with both values surfaced.
+    with pytest.raises(ValueError, match=r'iss mismatch'):
+        holder.verify(
+            token=tok_chain,
+            key_or_provider=lambda _token: user_public_key,
+            expected_aud='merchant',
+            expected_nonce='merchant-nonce',
+            expected_iss='https://attacker.example.com',
+        )
+
+
 def test_delegation_chain_cnf_mismatch(
     user_key,
     user_public_key,

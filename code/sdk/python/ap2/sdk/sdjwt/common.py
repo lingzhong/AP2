@@ -309,3 +309,25 @@ def verify_expected_claims(
             f"{token_label} nonce mismatch: expected '{expected_nonce}',"
             f" got '{payload.get('nonce')}'"
         )
+
+
+def verify_expected_iss(
+    payload: dict[str, Any],
+    *,
+    expected_iss: str | None,
+    token_label: str,
+) -> None:
+    """Validate the issuer-signed JWT's ``iss`` claim.
+
+    A missing ``iss`` claim is treated as a mismatch when ``expected_iss`` is
+    provided: verifiers fetch the issuer's JWKS by ``iss`` (per the Verifiable
+    Intent security model), so an absent value cannot be silently accepted.
+    """
+    if expected_iss is None:
+        return
+    actual = payload.get('iss')
+    if actual != expected_iss:
+        raise ValueError(
+            f"{token_label} iss mismatch: expected '{expected_iss}', "
+            f"got '{actual}'"
+        )
