@@ -42,6 +42,7 @@ def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal
     hash_mode: HashMode = 'sd_hash',
     add_decoy_claims: bool = False,
     serialization_format: str = 'compact',
+    iss: str | None = None,
 ) -> SDJWTIssuer:
     """Build and sign a KB-SD-JWT delegation hop.
 
@@ -55,6 +56,9 @@ def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal
       hash_mode: Binding mode against ``prev_token``.
       add_decoy_claims: Add decoy ``_sd`` digests.
       serialization_format: SD-JWT serialization format.
+      iss: Optional issuer identifier for this hop (RFC 7519 ``iss``). When
+        provided, it is emitted as a plain top-level claim and can be
+        validated by :func:`verify` via ``expected_issuer``.
 
     Returns:
       An ``SDJWTIssuer`` whose ``.sd_jwt_issuance`` is the signed token.
@@ -76,6 +80,8 @@ def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal
         'nonce': nonce,
         binding_claim: binding_value,
     }
+    if iss is not None:
+        extra_claims['iss'] = iss
     terminal = not has_cnf
     typ = TYP_TERMINAL[0] if terminal else TYP_INTERMEDIATE[0]
 
@@ -96,6 +102,7 @@ def verify(
     prev_token: ParsedToken,
     expected_aud: str | None = None,
     expected_nonce: str | None = None,
+    expected_issuer: str | None = None,
 ) -> dict[str, Any]:
     """Verify a KB-SD-JWT hop.
 
@@ -106,6 +113,8 @@ def verify(
         matches the hash of ``prev_token``.
       - ``iat`` is present.
       - If ``expected_aud`` / ``expected_nonce`` are provided, they match.
+      - If ``expected_issuer`` is provided, the payload's ``iss`` claim
+        matches. Enforced for both intermediate and terminal hops.
       - Terminal hops do not contain ``cnf``; intermediate hops do.
     """
     typ = token.typ
@@ -131,6 +140,13 @@ def verify(
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
             token_label='KB-SD-JWT',
+            expected_issuer=expected_issuer,
+        )
+    else:
+        # Intermediate hops skip aud/nonce/iat enforcement, but iss binding
+        # is meaningful at every hop, so check it here too.
+        common.verify_expected_issuer(
+            payload, expected_issuer, token_label='KB-SD-JWT'
         )
     has_cnf = _delegate_payload_has_cnf(payload)
     if typ in TYP_TERMINAL and has_cnf:

@@ -248,3 +248,129 @@ def test_verify_rejects_nonce_mismatch(issuer_key):
             expected_aud='a',
             expected_nonce='wrong',
         )
+
+
+# ── iss claim plumbing (issue #259) ──────────────────────────────────────
+
+
+def test_create_omits_iss_by_default(issuer_key):
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+    )
+    assert 'iss' not in _decode_jwt_payload(result.sd_jwt_issuance)
+
+
+def test_create_with_iss_embeds_top_level_claim(issuer_key):
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+        iss='did:web:agent.example',
+    )
+    payload = _decode_jwt_payload(result.sd_jwt_issuance)
+    assert payload['iss'] == 'did:web:agent.example'
+
+
+def test_verify_with_matching_expected_issuer_passes(issuer_key):
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+        iss='did:web:agent.example',
+    )
+    payload = _verify(
+        result.sd_jwt_issuance,
+        prev,
+        issuer_key,
+        expected_aud='a',
+        expected_nonce='n',
+        expected_issuer='did:web:agent.example',
+    )
+    assert payload['iss'] == 'did:web:agent.example'
+
+
+def test_verify_expected_issuer_mismatch_raises(issuer_key):
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+        iss='did:web:agent.example',
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        _verify(
+            result.sd_jwt_issuance,
+            prev,
+            issuer_key,
+            expected_aud='a',
+            expected_nonce='n',
+            expected_issuer='did:web:imposter.example',
+        )
+
+
+def test_verify_expected_issuer_missing_iss_raises(issuer_key):
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        _verify(
+            result.sd_jwt_issuance,
+            prev,
+            issuer_key,
+            expected_aud='a',
+            expected_nonce='n',
+            expected_issuer='did:web:agent.example',
+        )
+
+
+def test_verify_intermediate_hop_enforces_expected_issuer(issuer_key):
+    """``expected_issuer`` is enforced on intermediate (open) hops too."""
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    next_jwk = JWK.generate(kty='EC', crv='P-256')
+    intermediate = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=OpenPaymentMandate(constraints=[], cnf=make_cnf(next_jwk)),
+        aud='a',
+        nonce='n',
+        iss='did:web:bank.example',
+    )
+    payload = _verify(
+        intermediate.sd_jwt_issuance,
+        prev,
+        issuer_key,
+        expected_issuer='did:web:bank.example',
+    )
+    assert payload['iss'] == 'did:web:bank.example'
+
+    with pytest.raises(ValueError, match='iss mismatch'):
+        _verify(
+            intermediate.sd_jwt_issuance,
+            prev,
+            issuer_key,
+            expected_issuer='did:web:other.example',
+        )

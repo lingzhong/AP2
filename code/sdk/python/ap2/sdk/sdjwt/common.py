@@ -295,6 +295,7 @@ def verify_expected_claims(
     expected_aud: str | None,
     expected_nonce: str | None,
     token_label: str,
+    expected_issuer: str | None = None,
 ) -> None:
     """Validate common KB-SD-JWT claims after signature verification."""
     if 'iat' not in payload:
@@ -308,4 +309,26 @@ def verify_expected_claims(
         raise ValueError(
             f"{token_label} nonce mismatch: expected '{expected_nonce}',"
             f" got '{payload.get('nonce')}'"
+        )
+    verify_expected_issuer(payload, expected_issuer, token_label=token_label)
+
+
+def verify_expected_issuer(
+    payload: dict[str, Any],
+    expected_issuer: str | None,
+    *,
+    token_label: str,
+) -> None:
+    """Enforce ``iss`` matches when ``expected_issuer`` is set.
+
+    Skipped when ``expected_issuer`` is ``None`` to preserve back-compatibility
+    for callers that have not yet adopted ``iss`` binding.
+    """
+    if expected_issuer is None:
+        return
+    actual = payload.get('iss')
+    if actual != expected_issuer:
+        raise ValueError(
+            f"{token_label} iss mismatch: expected '{expected_issuer}',"
+            f" got '{actual}'"
         )
