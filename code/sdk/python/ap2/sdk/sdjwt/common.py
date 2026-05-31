@@ -309,3 +309,26 @@ def verify_expected_claims(
             f"{token_label} nonce mismatch: expected '{expected_nonce}',"
             f" got '{payload.get('nonce')}'"
         )
+
+
+def verify_issuer(
+    payload: dict[str, Any],
+    expected_issuer: str,
+    token_label: str,
+) -> None:
+    """Validate the JWT ``iss`` (issuer) claim matches ``expected_issuer``.
+
+    Per RFC 7519 §4.1.1, ``iss`` identifies the principal that issued the
+    JWT. AP2 verifiers should pin the expected issuer so that a token signed
+    by the wrong party — even with a valid signature under a key returned by
+    the JWKS resolver — is rejected. Raises ``ValueError`` when the claim is
+    missing or does not equal ``expected_issuer``.
+    """
+    actual = payload.get('iss')
+    if actual is None:
+        raise ValueError(f"{token_label} missing required 'iss' claim")
+    if actual != expected_issuer:
+        raise ValueError(
+            f"{token_label} iss mismatch: expected '{expected_issuer}',"
+            f" got '{actual}'"
+        )

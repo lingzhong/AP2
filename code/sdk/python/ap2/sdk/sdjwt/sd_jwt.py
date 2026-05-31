@@ -20,10 +20,11 @@ from sd_jwt.issuer import SDJWTIssuer
 from sd_jwt.verifier import SDJWTVerifier
 
 
-def create(
+def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal)
     payload: BaseModel,
     issuer_key: JWK,
     sd: DisclosureMetadata | None = None,
+    issuer: str | None = None,
     add_decoy_claims: bool = False,
     serialization_format: str = 'compact',
 ) -> SDJWTIssuer:
@@ -38,6 +39,10 @@ def create(
       issuer_key: JWK used to sign the resulting JWT.
       sd: Selective-disclosure metadata. ``None`` auto-derives from model
         annotations.
+      issuer: Optional ``iss`` (RFC 7519 §4.1.1) identifier for the principal
+        that issued the SD-JWT. Recommended so verifiers can pin the expected
+        issuer when resolving JWKS endpoints; pair with ``expected_issuer``
+        on :func:`verify`.
       add_decoy_claims: Add decoy ``_sd`` digests (RFC 9901 §4.2.5).
       serialization_format: SD-JWT serialization format.
 
@@ -49,7 +54,10 @@ def create(
     if sd is None:
         sd = DisclosureMetadata.from_model(payload)
 
-    sd_claims = common.selectively_disclosable_claims(delegate_claims, sd)
+    extra_claims = {'iss': issuer} if issuer is not None else None
+    sd_claims = common.selectively_disclosable_claims(
+        delegate_claims, sd, extra_claims
+    )
     return common.issue_sd_jwt(
         claims=sd_claims,
         issuer_key=issuer_key,
@@ -64,12 +72,18 @@ def verify(
     issuer_public_key: JWK,
     expected_aud: str | None = None,
     expected_nonce: str | None = None,
+    expected_issuer: str | None = None,
 ) -> dict[str, Any]:
     """Verify an SD-JWT signature and return the fully-resolved payload.
 
     ``issuer_public_key`` MUST be a :class:`jwcrypto.jwk.JWK`. To verify with
     a ``cryptography`` EC public key (e.g. extracted from an ``x5c`` cert),
     wrap it via ``JWK.from_pyca(pub_key)`` first.
+
+    When ``expected_issuer`` is supplied, the verified payload's ``iss`` claim
+    (RFC 7519 §4.1.1) MUST be present and match; otherwise a ``ValueError`` is
+    raised. Verifiers that resolve issuer keys from a JWKS endpoint should
+    always supply this argument to bind the token to the issuer they trust.
     """
 
     def cb_get_issuer_key(
@@ -85,4 +99,7 @@ def verify(
         expected_nonce=expected_nonce,
         serialization_format='compact',
     )
-    return verifier.get_verified_payload()
+    payload = verifier.get_verified_payload()
+    if expected_issuer is not None:
+        common.verify_issuer(payload, expected_issuer, 'SD-JWT')
+    return payload

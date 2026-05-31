@@ -112,20 +112,27 @@ class SdJwtMandate(Mandate[T]):
         return self._mandate_payload
 
     @classmethod
-    def from_sd_jwt(
+    def from_sd_jwt(  # noqa: PLR0913  (public API: each kwarg is an independent verifier input)
         cls,
         compact_serialization: str,
         issuer_public_key: JWK,
         payload_type: type[T],
         expected_aud: str | None = None,
         expected_nonce: str | None = None,
+        expected_issuer: str | None = None,
     ) -> SdJwtMandate[T]:
-        """Verify a single SD-JWT and wrap it as a Mandate."""
+        """Verify a single SD-JWT and wrap it as a Mandate.
+
+        ``expected_issuer`` pins the SD-JWT's ``iss`` claim (RFC 7519 §4.1.1).
+        Supply it whenever the verifier knows which principal should have
+        signed the token; see :func:`ap2.sdk.sdjwt.sd_jwt.verify`.
+        """
         verified_payload = sd_jwt.verify(
             compact_serialization,
             issuer_public_key,
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
+            expected_issuer=expected_issuer,
         )
         delegate_payload = verified_payload.get('delegate_payload')
         if isinstance(delegate_payload, list):
