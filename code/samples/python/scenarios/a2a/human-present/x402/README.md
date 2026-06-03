@@ -66,6 +66,13 @@ GOOGLE_API_KEY variable in one of two ways.
 You can execute the following command to run all of the steps in one terminal:
 
 ```sh
+code/samples/python/scenarios/a2a/human-present/x402/run.sh
+```
+
+This is a thin wrapper around the shared cards runner that pins the payment
+method to x402. The same flow can also be launched directly via:
+
+```sh
 code/samples/python/scenarios/a2a/human-present/cards/run.sh --payment-method x402
 ```
 
