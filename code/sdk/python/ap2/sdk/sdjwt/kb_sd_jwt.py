@@ -38,6 +38,7 @@ def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal
     payload: BaseModel,
     aud: str,
     nonce: str,
+    iss: str | None = None,
     sd: DisclosureMetadata | None = None,
     hash_mode: HashMode = 'sd_hash',
     add_decoy_claims: bool = False,
@@ -51,6 +52,12 @@ def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal
       payload: Delegate payload model.
       aud: Audience for this hop.
       nonce: Nonce from the verifier/next delegate.
+      iss: Optional issuer identifier for this hop, emitted as the standard
+        JWT ``iss`` claim (RFC 7519 §4.1.1). When set, this SHOULD be a
+        stable URL at which the verifier can resolve the holder's JWKS —
+        see Verifiable Intent §3.1 ("JWKS Endpoint Security"). Recommended
+        when downstream verifiers rely on JWKS discovery rather than
+        in-band ``cnf.jwk`` walking.
       sd: Optional selective-disclosure metadata; ``None`` auto-derives.
       hash_mode: Binding mode against ``prev_token``.
       add_decoy_claims: Add decoy ``_sd`` digests.
@@ -76,6 +83,8 @@ def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal
         'nonce': nonce,
         binding_claim: binding_value,
     }
+    if iss is not None:
+        extra_claims['iss'] = iss
     terminal = not has_cnf
     typ = TYP_TERMINAL[0] if terminal else TYP_INTERMEDIATE[0]
 
@@ -96,6 +105,7 @@ def verify(
     prev_token: ParsedToken,
     expected_aud: str | None = None,
     expected_nonce: str | None = None,
+    expected_iss: str | None = None,
 ) -> dict[str, Any]:
     """Verify a KB-SD-JWT hop.
 
@@ -105,7 +115,9 @@ def verify(
       - Exactly one of ``sd_hash`` / ``issuer_jwt_hash`` is present and
         matches the hash of ``prev_token``.
       - ``iat`` is present.
-      - If ``expected_aud`` / ``expected_nonce`` are provided, they match.
+      - If ``expected_aud`` / ``expected_nonce`` / ``expected_iss`` are
+        provided, they match. ``iss`` is checked on terminal hops only,
+        consistent with ``aud`` / ``nonce``.
       - Terminal hops do not contain ``cnf``; intermediate hops do.
     """
     typ = token.typ
@@ -130,6 +142,7 @@ def verify(
             payload,
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
+            expected_iss=expected_iss,
             token_label='KB-SD-JWT',
         )
     has_cnf = _delegate_payload_has_cnf(payload)

@@ -295,6 +295,7 @@ def verify_expected_claims(
     expected_aud: str | None,
     expected_nonce: str | None,
     token_label: str,
+    expected_iss: str | None = None,
 ) -> None:
     """Validate common KB-SD-JWT claims after signature verification."""
     if 'iat' not in payload:
@@ -308,4 +309,9 @@ def verify_expected_claims(
         raise ValueError(
             f"{token_label} nonce mismatch: expected '{expected_nonce}',"
             f" got '{payload.get('nonce')}'"
+        )
+    if expected_iss is not None and payload.get('iss') != expected_iss:
+        raise ValueError(
+            f"{token_label} iss mismatch: expected '{expected_iss}',"
+            f" got '{payload.get('iss')}'"
         )
