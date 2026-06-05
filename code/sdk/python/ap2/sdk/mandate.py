@@ -2,11 +2,11 @@
 
 ``MandateClient`` is the outer API that AP2 roles use:
 
-- ``create(payloads, issuer_key, sd=None)`` — mint a root SD-JWT.
+- ``create(payloads, issuer_key, *, iss, sd=None)`` — mint a root SD-JWT.
 - ``present(holder_key, mandate_token, payloads, ...)`` — append one
   delegation hop via :mod:`ap2.sdk.sdjwt.kb_sd_jwt`.
-- ``verify(token, key_or_provider, ...)`` — verify a single token or any
-  ``~~``-joined delegation chain via
+- ``verify(token, key_or_provider, *, expected_iss=None, ...)`` — verify a
+  single token or any ``~~``-joined delegation chain via
   :func:`ap2.sdk.sdjwt.chain.verify_chain`.
 
 This module also owns the typed :class:`SdJwtMandate` wrapper used for
@@ -112,18 +112,24 @@ class SdJwtMandate(Mandate[T]):
         return self._mandate_payload
 
     @classmethod
-    def from_sd_jwt(
+    def from_sd_jwt(  # noqa: PLR0913  (public API: each kwarg is independent input)
         cls,
         compact_serialization: str,
         issuer_public_key: JWK,
         payload_type: type[T],
+        expected_iss: str | None = None,
         expected_aud: str | None = None,
         expected_nonce: str | None = None,
     ) -> SdJwtMandate[T]:
-        """Verify a single SD-JWT and wrap it as a Mandate."""
+        """Verify a single SD-JWT and wrap it as a Mandate.
+
+        The verified payload's ``iss`` claim is enforced (presence and, when
+        ``expected_iss`` is given, equality). See :func:`sd_jwt.verify`.
+        """
         verified_payload = sd_jwt.verify(
             compact_serialization,
             issuer_public_key,
+            expected_iss=expected_iss,
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
         )
@@ -157,17 +163,22 @@ class MandateClient:
         self,
         payloads: list[Any],
         issuer_key: JWK,
+        *,
+        iss: str,
         sd: DisclosureMetadata | None = None,
     ) -> str:
         """Sign a root SD-JWT for ``payloads[0]``.
 
-        See :func:`ap2.sdk.sdjwt.sd_jwt.create` for details. ``sd=None``
+        ``iss`` is the JWT issuer identifier (RFC 7519 §4.1.1) and is
+        required by the AP2 Verifiable Intent security model. See
+        :func:`ap2.sdk.sdjwt.sd_jwt.create` for details. ``sd=None``
         auto-derives selective-disclosure metadata from the payload model's
         annotations.
         """
         issuer = sd_jwt.create(
             payload=payloads[0],
             issuer_key=issuer_key,
+            iss=iss,
             sd=sd,
         )
         return issuer.sd_jwt_issuance
@@ -177,6 +188,7 @@ class MandateClient:
         token: str,
         key_or_provider: JWK | PublicKeyProvider,
         payload_type: type[T] | None = None,
+        expected_iss: str | None = None,
         expected_aud: str | None = None,
         expected_nonce: str | None = None,
         clock_skew_seconds: int = 300,
@@ -248,6 +260,7 @@ class MandateClient:
                 'mode': 'single' if is_single else 'chain',
                 'num_tokens': len(tokens),
                 'payload_type': payload_type.__name__ if payload_type else None,
+                'has_iss': bool(expected_iss),
                 'has_aud': bool(expected_aud),
                 'has_nonce': bool(expected_nonce),
             },
@@ -257,6 +270,7 @@ class MandateClient:
             tokens=parsed_tokens,
             public_key_provider=public_key_provider,
             clock_skew_seconds=clock_skew_seconds,
+            expected_iss=expected_iss,
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
             current_time=current_time,

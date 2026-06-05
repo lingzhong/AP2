@@ -22,7 +22,7 @@ from ap2.sdk.generated.types.merchant import Merchant
 from ap2.sdk.mandate import MandateClient
 from ap2.sdk.sdjwt import kb_sd_jwt, parse_token, sd_jwt
 from ap2.sdk.utils import b64url_decode
-from ap2.tests.conftest import make_cnf, sample_payment_mandate
+from ap2.tests.conftest import TEST_ISSUER, make_cnf, sample_payment_mandate
 from cryptography.hazmat.primitives.asymmetric import ec
 from jwcrypto.jwk import JWK
 
@@ -107,6 +107,7 @@ def _build_three_hop_chain(
     bank = sd_jwt.create(
         payload=_bank_open_with_sd(sa_pub),
         issuer_key=bank_key,
+        iss=TEST_ISSUER,
         sd=DisclosureMetadata(sd_keys=['payment_amount', 'payee']),
     ).sd_jwt_issuance
 

@@ -14,7 +14,12 @@ from ap2.sdk.generated.open_checkout_mandate import (
     Item as MandateItem,
 )
 from ap2.sdk.generated.types.merchant import Merchant
-from ap2.tests.conftest import make_checkout_jwt, make_cnf, make_line_item
+from ap2.tests.conftest import (
+    TEST_ISSUER,
+    make_checkout_jwt,
+    make_cnf,
+    make_line_item,
+)
 from cryptography.hazmat.primitives.asymmetric import ec
 
 
@@ -90,6 +95,7 @@ def test_full_checkout_end_to_end(
             )
         ],
         issuer_key=user_key,
+        iss=TEST_ISSUER,
     )
     checkout_jwt = make_checkout_jwt(
         merchant=Merchant(id='m-1', name='Store'),

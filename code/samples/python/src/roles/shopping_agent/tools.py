@@ -42,6 +42,7 @@ from common.constants import (
   DEFAULT_MANDATE_TTL_SECONDS,
   PAYMENT_MANDATE_SD_JWT_KEY,
   PAYMENT_RECEIPT_DATA_KEY,
+  USER_MANDATE_ISSUER,
 )
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -173,6 +174,7 @@ def create_checkout_mandate(tool_context: ToolContext) -> str:
   sd_jwt = MandateClient().create(
       payloads=[payload],
       issuer_key=user_key,
+      iss=USER_MANDATE_ISSUER,
   )
   tool_context.state["checkout_mandate_sdjwt"] = sd_jwt
   tool_context.state["checkout_hash"] = checkout_hash
@@ -217,6 +219,7 @@ def create_payment_mandate(tool_context: ToolContext) -> str:
   sd_jwt = MandateClient().create(
       payloads=[payload],
       issuer_key=user_key,
+      iss=USER_MANDATE_ISSUER,
   )
   tool_context.state["payment_mandate_sdjwt"] = sd_jwt
   return sd_jwt

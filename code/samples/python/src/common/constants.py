@@ -8,6 +8,16 @@ from pathlib import Path
 PAYMENT_MANDATE_SD_JWT_KEY = "ap2.mandates.PaymentMandateSdJwt"
 CHECKOUT_MANDATE_SD_JWT_KEY = "ap2.mandates.CheckoutMandateSdJwt"
 
+# Issuer identifier (RFC 7519 `iss`) for mandates the demo user signs.
+# Overridden via SHOPPING_AGENT_USER_ISS in real deployments.
+USER_MANDATE_ISSUER = os.environ.get(
+    "SHOPPING_AGENT_USER_ISS", "urn:ap2-demo:shopping-agent-user"
+)
+# Issuer identifier for mandates the agent provider signs.
+AGENT_PROVIDER_MANDATE_ISSUER = os.environ.get(
+    "AGENT_PROVIDER_ISS", "urn:ap2-demo:agent-provider"
+)
+
 TEMP_DB = Path(os.environ.get("TEMP_DB_DIR", ".temp-db"))
 AGENT_PROVIDER_KEY_PATH = TEMP_DB / "agent_provider_signing_key.pem"
 AGENT_PROVIDER_PUB_PATH = TEMP_DB / "agent_provider_signing_key.pub"

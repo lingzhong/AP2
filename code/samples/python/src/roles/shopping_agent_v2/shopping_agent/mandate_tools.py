@@ -43,6 +43,7 @@ from ap2.sdk.sdjwt import compute_sd_hash, parse_token
 from ap2.sdk.utils import compute_sha256_b64url
 from common.constants import (
     AGENT_PROVIDER_KEY_PATH,
+    AGENT_PROVIDER_MANDATE_ISSUER,
     AGENT_PROVIDER_PUB_PATH,
     DEFAULT_MANDATE_TTL_SECONDS,
     MERCHANT_PUB_PATH,
@@ -387,6 +388,7 @@ def assemble_and_sign_mandates(
     open_checkout_sdjwt = client.create(
         payloads=[open_checkout_model],
         issuer_key=agent_provider_key,
+        iss=AGENT_PROVIDER_MANDATE_ISSUER,
     )
 
     checkout_reference = compute_sd_hash(parse_token(open_checkout_sdjwt))
@@ -403,6 +405,7 @@ def assemble_and_sign_mandates(
     open_payment_sdjwt = client.create(
         payloads=[open_payment_model],
         issuer_key=agent_provider_key,
+        iss=AGENT_PROVIDER_MANDATE_ISSUER,
     )
 
     open_checkout_id = 'open_chk_' + str(uuid.uuid4()).replace('-', '')

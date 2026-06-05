@@ -21,7 +21,7 @@ from typing import Any
 from ap2.sdk.disclosure_metadata import DisclosureMetadata
 from ap2.sdk.sdjwt import common
 from ap2.sdk.sdjwt.common import HashMode, ParsedToken
-from ap2.sdk.sdjwt.sd_jwt import verify as sd_jwt_verify
+from ap2.sdk.sdjwt.sd_jwt import _verify_payload as sd_jwt_verify
 from ap2.sdk.utils import b64url_decode
 from jwcrypto.jwk import JWK
 from pydantic import BaseModel

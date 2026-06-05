@@ -28,7 +28,7 @@ from ap2.sdk.generated.types.merchant import Merchant
 from ap2.sdk.generated.types.payment_instrument import PaymentInstrument
 from ap2.sdk.mandate import MandateClient
 from ap2.sdk.sdjwt import compute_sd_hash, parse_token
-from ap2.tests.conftest import make_cnf
+from ap2.tests.conftest import TEST_ISSUER, make_cnf
 from cryptography.hazmat.primitives.asymmetric import ec
 from jwcrypto.jwk import JWK
 
@@ -69,7 +69,9 @@ def test_holder_presentation_nonce_without_holder_key():
         cnf=make_cnf(dummy_key.public_key()),
     )
     jwk_key = JWK.from_pyca(issuer_priv)
-    sd_jwt_str = client.create(payloads=[payload], issuer_key=jwk_key)
+    sd_jwt_str = client.create(
+        payloads=[payload], issuer_key=jwk_key, iss=TEST_ISSUER
+    )
 
     with pytest.raises(ValueError, match='nonce and aud require'):
         MandateClient().present(
@@ -91,7 +93,9 @@ def test_compute_sd_hash_of_issued_mandate(issuer_key):
         payment_instrument=PaymentInstrument(id='pi-1', type='credit'),
     )
     client = MandateClient()
-    sd_jwt_str = client.create(payloads=[payload], issuer_key=issuer_key)
+    sd_jwt_str = client.create(
+        payloads=[payload], issuer_key=issuer_key, iss=TEST_ISSUER
+    )
 
     h = compute_sd_hash(parse_token(sd_jwt_str))
     assert isinstance(h, str)
@@ -220,6 +224,7 @@ def test_present_creates_closed_mandate_with_key_binding(
     open_jwt = client.create(
         payloads=[open_payload],
         issuer_key=issuer_key,
+        iss=TEST_ISSUER,
     )
 
     # 2. Create a Closed Mandate using present
@@ -279,7 +284,7 @@ def test_present_open_payload_creates_intermediate_kb_sd_jwt(issuer_key):
     next_key = JWK.generate(kty='EC', crv='P-256')
     open_payload = OpenPaymentMandate(constraints=[], cnf=make_cnf(holder_key))
     open_jwt = MandateClient().create(
-        payloads=[open_payload], issuer_key=issuer_key
+        payloads=[open_payload], issuer_key=issuer_key, iss=TEST_ISSUER
     )
 
     delegation_payload = OpenPaymentMandate(
@@ -302,7 +307,7 @@ def test_present_closed_payload_creates_terminal_kb_sd_jwt(issuer_key):
     holder_key = JWK.generate(kty='EC', crv='P-256')
     open_payload = OpenPaymentMandate(constraints=[], cnf=make_cnf(holder_key))
     open_jwt = MandateClient().create(
-        payloads=[open_payload], issuer_key=issuer_key
+        payloads=[open_payload], issuer_key=issuer_key, iss=TEST_ISSUER
     )
 
     closed_payload = PaymentMandate(
@@ -330,7 +335,7 @@ def test_present_hash_mode_plumbs_through_to_primitive(issuer_key):
     holder_key = JWK.generate(kty='EC', crv='P-256')
     open_payload = OpenPaymentMandate(constraints=[], cnf=make_cnf(holder_key))
     open_jwt = MandateClient().create(
-        payloads=[open_payload], issuer_key=issuer_key
+        payloads=[open_payload], issuer_key=issuer_key, iss=TEST_ISSUER
     )
 
     closed_payload = PaymentMandate(
