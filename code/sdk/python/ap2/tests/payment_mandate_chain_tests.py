@@ -8,7 +8,7 @@ from ap2.sdk.generated.open_payment_mandate import (
 )
 from ap2.sdk.generated.types.amount import Amount
 from ap2.sdk.payment_mandate_chain import PaymentMandateChain
-from ap2.tests.conftest import make_cnf, sample_payment_mandate
+from ap2.tests.conftest import TEST_ISS, make_cnf, sample_payment_mandate
 
 
 def test_payment_chain_constraint_violation(
@@ -31,6 +31,7 @@ def test_payment_chain_constraint_violation(
             )
         ],
         issuer_key=user_key,
+        iss=TEST_ISS,
     )
     tok_chain = holder.present(
         holder_key=agent_key,
@@ -69,6 +70,7 @@ def test_payment_chain_transaction_id_mismatch(
     open_tok = holder.create(
         payloads=[OpenPaymentMandate(constraints=[], cnf=make_cnf(agent_key))],
         issuer_key=user_key,
+        iss=TEST_ISS,
     )
     tok_chain = holder.present(
         holder_key=agent_key,
@@ -103,6 +105,7 @@ def test_full_payment_end_to_end(
             )
         ],
         issuer_key=user_key,
+        iss=TEST_ISS,
     )
     tok_chain = holder.present(
         holder_key=agent_key,

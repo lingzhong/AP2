@@ -16,6 +16,7 @@ from ap2.sdk.utils import b64url_decode, b64url_encode
 from jwcrypto.jwk import JWK
 from pydantic import BaseModel
 from sd_jwt.issuer import SDJWTIssuer
+from sd_jwt.verifier import SDJWTVerifier
 
 
 HashMode = Literal['sd_hash', 'issuer_jwt_hash']
@@ -287,6 +288,58 @@ def issue_sd_jwt(
         serialization_format=serialization_format,
         extra_header_parameters=header_params,
     )
+
+
+def verify_signature(
+    token: str,
+    issuer_public_key: JWK,
+    *,
+    expected_aud: str | None = None,
+    expected_nonce: str | None = None,
+) -> dict[str, Any]:
+    """Verify an SD-JWT signature and resolve its disclosures.
+
+    This is a thin wrapper around :class:`sd_jwt.verifier.SDJWTVerifier` shared
+    by every primitive that needs JWT-level signature verification (root
+    SD-JWTs and KB-SD-JWT hops). It deliberately does NOT enforce the ``iss``
+    claim: KB-SD-JWT hops do not carry ``iss``. Use :func:`verify_iss_claim`
+    on top for root-token issuer enforcement.
+    """
+
+    def cb_get_issuer_key(
+        _issuer: str,
+        _header_parameters: dict[str, Any],
+    ) -> JWK:
+        return issuer_public_key
+
+    verifier = SDJWTVerifier(
+        token,
+        cb_get_issuer_key,
+        expected_aud=expected_aud,
+        expected_nonce=expected_nonce,
+        serialization_format='compact',
+    )
+    return verifier.get_verified_payload()
+
+
+def verify_iss_claim(
+    payload: dict[str, Any],
+    *,
+    expected_iss: str | None,
+) -> None:
+    """Enforce the ``iss`` claim contract on a verified root SD-JWT payload.
+
+    ``iss`` MUST be present and a non-empty string so a verifier can locate
+    the issuer's JWKS (Verifiable Intent §"JWKS Endpoint Security"). When
+    ``expected_iss`` is provided, it must equal the payload's ``iss``.
+    """
+    iss = payload.get('iss')
+    if not isinstance(iss, str) or not iss:
+        raise ValueError("SD-JWT missing required 'iss' claim")
+    if expected_iss is not None and iss != expected_iss:
+        raise ValueError(
+            f"SD-JWT iss mismatch: expected '{expected_iss}', got '{iss}'"
+        )
 
 
 def verify_expected_claims(

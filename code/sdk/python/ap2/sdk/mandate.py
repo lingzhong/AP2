@@ -112,13 +112,14 @@ class SdJwtMandate(Mandate[T]):
         return self._mandate_payload
 
     @classmethod
-    def from_sd_jwt(
+    def from_sd_jwt(  # noqa: PLR0913  (public API: each kwarg is an independent verifier input)
         cls,
         compact_serialization: str,
         issuer_public_key: JWK,
         payload_type: type[T],
         expected_aud: str | None = None,
         expected_nonce: str | None = None,
+        expected_iss: str | None = None,
     ) -> SdJwtMandate[T]:
         """Verify a single SD-JWT and wrap it as a Mandate."""
         verified_payload = sd_jwt.verify(
@@ -126,6 +127,7 @@ class SdJwtMandate(Mandate[T]):
             issuer_public_key,
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
+            expected_iss=expected_iss,
         )
         delegate_payload = verified_payload.get('delegate_payload')
         if isinstance(delegate_payload, list):
@@ -157,17 +159,21 @@ class MandateClient:
         self,
         payloads: list[Any],
         issuer_key: JWK,
+        iss: str,
         sd: DisclosureMetadata | None = None,
     ) -> str:
         """Sign a root SD-JWT for ``payloads[0]``.
 
-        See :func:`ap2.sdk.sdjwt.sd_jwt.create` for details. ``sd=None``
-        auto-derives selective-disclosure metadata from the payload model's
-        annotations.
+        ``iss`` is the issuer identifier emitted as the SD-JWT's ``iss``
+        claim; verifiers use it to resolve the issuer's JWKS. See
+        :func:`ap2.sdk.sdjwt.sd_jwt.create` for the full claim contract.
+        ``sd=None`` auto-derives selective-disclosure metadata from the
+        payload model's annotations.
         """
         issuer = sd_jwt.create(
             payload=payloads[0],
             issuer_key=issuer_key,
+            iss=iss,
             sd=sd,
         )
         return issuer.sd_jwt_issuance
@@ -179,6 +185,7 @@ class MandateClient:
         payload_type: type[T] | None = None,
         expected_aud: str | None = None,
         expected_nonce: str | None = None,
+        expected_iss: str | None = None,
         clock_skew_seconds: int = 300,
         current_time: int | None = None,
     ) -> Mandate[T] | list[dict[str, Any]]:
@@ -259,6 +266,7 @@ class MandateClient:
             clock_skew_seconds=clock_skew_seconds,
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
+            expected_iss=expected_iss,
             current_time=current_time,
         )
 

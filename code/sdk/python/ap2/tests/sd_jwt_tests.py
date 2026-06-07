@@ -20,7 +20,7 @@ from ap2.sdk.sdjwt import (
     sd_jwt,
 )
 from ap2.sdk.utils import b64url_encode
-from ap2.tests.conftest import fake_sd_jwt, make_cnf
+from ap2.tests.conftest import TEST_ISS, fake_sd_jwt, make_cnf
 from cryptography.hazmat.primitives.asymmetric import ec
 
 
@@ -38,7 +38,9 @@ def _payment_payload():
 
 def test_create_then_verify_roundtrip(issuer_key, issuer_public_key):
     """A freshly-created SD-JWT verifies with the issuer's public key."""
-    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, iss=TEST_ISS
+    )
     resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
     assert 'delegate_payload' in resolved
     disclosed = [i for i in resolved['delegate_payload'] if isinstance(i, dict)]
@@ -48,7 +50,9 @@ def test_create_then_verify_roundtrip(issuer_key, issuer_public_key):
 
 def test_verify_wrong_key_raises(issuer_key):
     """Verification with the wrong public key raises."""
-    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, iss=TEST_ISS
+    )
     wrong_key = ec.generate_private_key(ec.SECP256R1()).public_key()
     with pytest.raises(Exception):
         sd_jwt.verify(issuer.sd_jwt_issuance, wrong_key)
@@ -57,12 +61,14 @@ def test_verify_wrong_key_raises(issuer_key):
 def test_create_rejects_non_basemodel_payload(issuer_key):
     """``create`` refuses non-Pydantic payloads."""
     with pytest.raises(TypeError, match='pydantic.BaseModel'):
-        sd_jwt.create(payload={'vct': 'x'}, issuer_key=issuer_key)
+        sd_jwt.create(payload={'vct': 'x'}, issuer_key=issuer_key, iss=TEST_ISS)
 
 
 def test_create_emits_no_kb_binding_claims(issuer_key, issuer_public_key):
     """Root SD-JWT carries no ``iat``/``aud``/``nonce``/``sd_hash`` claims."""
-    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, iss=TEST_ISS
+    )
     resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
     assert 'iat' not in resolved
     assert 'aud' not in resolved
@@ -76,7 +82,9 @@ def test_create_emits_no_kb_binding_claims(issuer_key, issuer_public_key):
 
 def test_sdjwt_mandate_from_sd_jwt_happy(issuer_key, issuer_public_key):
     """``SdJwtMandate.from_sd_jwt`` parses the payload back into its type."""
-    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, iss=TEST_ISS
+    )
     parsed = SdJwtMandate.from_sd_jwt(
         issuer.sd_jwt_issuance, issuer_public_key, PaymentMandate
     )
@@ -88,7 +96,9 @@ def test_sdjwt_mandate_from_sd_jwt_happy(issuer_key, issuer_public_key):
 
 def test_sdjwt_mandate_wrong_key_raises(issuer_key):
     """A wrong public key fails the ``from_sd_jwt`` factory."""
-    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, iss=TEST_ISS
+    )
     wrong_key = ec.generate_private_key(ec.SECP256R1()).public_key()
     with pytest.raises(Exception):
         SdJwtMandate.from_sd_jwt(
@@ -199,6 +209,85 @@ def test_create_picks_up_sd_annotations(issuer_key, issuer_public_key):
     model = OpenPaymentMandate(
         constraints=[], cnf=make_cnf(dummy_key.public_key())
     )
-    issuer = sd_jwt.create(payload=model, issuer_key=issuer_key)
+    issuer = sd_jwt.create(payload=model, issuer_key=issuer_key, iss=TEST_ISS)
     resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
     assert 'delegate_payload' in resolved
+
+
+# ── iss claim enforcement (Verifiable Intent JWKS Endpoint Security) ─────
+
+
+@pytest.mark.parametrize('bad_iss', ['', None, 0, []])
+def test_create_rejects_empty_or_non_string_iss(issuer_key, bad_iss):
+    """``create`` refuses missing, empty, or non-string ``iss`` values."""
+    with pytest.raises((ValueError, TypeError)):
+        sd_jwt.create(
+            payload=_payment_payload(), issuer_key=issuer_key, iss=bad_iss
+        )
+
+
+def test_create_emits_iss_claim_in_payload(issuer_key, issuer_public_key):
+    """The ``iss`` claim survives round-trip and equals the supplied value."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(),
+        issuer_key=issuer_key,
+        iss='https://issuer.example.com',
+    )
+    resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
+    assert resolved['iss'] == 'https://issuer.example.com'
+
+
+def test_verify_requires_iss_in_payload(issuer_key, issuer_public_key):
+    """A token signed without an ``iss`` claim fails verification."""
+    issued = _hand_sign_without_iss(
+        payload=_payment_payload(), issuer_key=issuer_key
+    )
+    with pytest.raises(ValueError, match=r"missing required 'iss' claim"):
+        sd_jwt.verify(issued, issuer_public_key)
+
+
+def test_verify_expected_iss_match(issuer_key, issuer_public_key):
+    """``expected_iss`` matches the payload value: verification succeeds."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(),
+        issuer_key=issuer_key,
+        iss='https://issuer.example.com',
+    )
+    resolved = sd_jwt.verify(
+        issuer.sd_jwt_issuance,
+        issuer_public_key,
+        expected_iss='https://issuer.example.com',
+    )
+    assert resolved['iss'] == 'https://issuer.example.com'
+
+
+def test_verify_expected_iss_mismatch_raises(issuer_key, issuer_public_key):
+    """A mismatched ``expected_iss`` fails with a precise error."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(),
+        issuer_key=issuer_key,
+        iss='https://issuer.example.com',
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        sd_jwt.verify(
+            issuer.sd_jwt_issuance,
+            issuer_public_key,
+            expected_iss='https://attacker.example.com',
+        )
+
+
+def _hand_sign_without_iss(payload, issuer_key):
+    """Sign an SD-JWT bypassing the ``iss`` injection — for negative tests only."""
+    from ap2.sdk.disclosure_metadata import DisclosureMetadata
+    from ap2.sdk.sdjwt import common
+
+    delegate_claims = common.delegate_claims_from_model(payload)
+    sd = DisclosureMetadata.from_model(payload)
+    sd_claims = common.selectively_disclosable_claims(delegate_claims, sd)
+    return common.issue_sd_jwt(
+        claims=sd_claims,
+        issuer_key=issuer_key,
+        header_params=common.header_parameters(issuer_key),
+        add_decoy_claims=False,
+        serialization_format='compact',
+    ).sd_jwt_issuance

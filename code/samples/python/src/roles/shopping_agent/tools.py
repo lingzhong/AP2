@@ -63,6 +63,8 @@ DEMO_PAYMENT_INSTRUMENT = PaymentInstrument(
     type="card", id="stub", description="Card •••4242"
 )
 
+DEMO_USER_ISSUER = "https://shopping-agent.demo.example"
+
 
 def _get_user_signing_key(
     key_id: str = "user-key-1",
@@ -173,6 +175,7 @@ def create_checkout_mandate(tool_context: ToolContext) -> str:
   sd_jwt = MandateClient().create(
       payloads=[payload],
       issuer_key=user_key,
+      iss=DEMO_USER_ISSUER,
   )
   tool_context.state["checkout_mandate_sdjwt"] = sd_jwt
   tool_context.state["checkout_hash"] = checkout_hash
@@ -217,6 +220,7 @@ def create_payment_mandate(tool_context: ToolContext) -> str:
   sd_jwt = MandateClient().create(
       payloads=[payload],
       issuer_key=user_key,
+      iss=DEMO_USER_ISSUER,
   )
   tool_context.state["payment_mandate_sdjwt"] = sd_jwt
   return sd_jwt

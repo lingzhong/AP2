@@ -84,9 +84,9 @@ are free to change). Pick the mode via
 
 | Method | What it does |
 | --- | --- |
-| `create(payloads, issuer_key, sd=None)` | Sign a root SD-JWT via `sd_jwt.create`. `sd=None` auto-derives selective disclosure from the payload model's `x-selectively-disclosable-*` annotations. |
+| `create(payloads, issuer_key, iss, sd=None)` | Sign a root SD-JWT via `sd_jwt.create`. `iss` is the issuer identifier emitted as the SD-JWT's `iss` claim so verifiers can locate the issuer's JWKS. `sd=None` auto-derives selective disclosure from the payload model's `x-selectively-disclosable-*` annotations. |
 | `present(holder_key, mandate_token, payloads, claims_to_disclose=None, nonce=None, aud=None, hash_mode="sd_hash")` | Append one delegation hop on top of `mandate_token` via `kb_sd_jwt.create`. Open mandates with `cnf` create intermediate hops; closed mandates create terminal hops. Pass `hash_mode="issuer_jwt_hash"` to let the next delegate redact disclosures from the preceding SD-JWT. Call again on the result for more hops. |
-| `verify(token, key_or_provider, payload_type=None, expected_aud=None, expected_nonce=None, ...)` | Unified verifier via `chain.verify_chain`. `token` can be a single SD-JWT or any-depth `~~`-joined chain. Returns `SdJwtMandate[T]` for single, `list[dict]` of per-token effective payloads for chains. |
+| `verify(token, key_or_provider, payload_type=None, expected_aud=None, expected_nonce=None, expected_iss=None, ...)` | Unified verifier via `chain.verify_chain`. `token` can be a single SD-JWT or any-depth `~~`-joined chain. The root token's `iss` claim is always required; pass `expected_iss` for strict equality. Returns `SdJwtMandate[T]` for single, `list[dict]` of per-token effective payloads for chains. |
 | `get_closed_mandate_jwt(token)` | The leaf JWT of the chain (last `~~` segment, before any `~`). Its `sha256` is the canonical receipt `reference` — stable across depth and disclosure choices. |
 
 `claims_to_disclose` in `present()`: `None` → reveal all, `{}` → reveal

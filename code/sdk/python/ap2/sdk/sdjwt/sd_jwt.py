@@ -17,12 +17,12 @@ from ap2.sdk.sdjwt import common
 from jwcrypto.jwk import JWK
 from pydantic import BaseModel
 from sd_jwt.issuer import SDJWTIssuer
-from sd_jwt.verifier import SDJWTVerifier
 
 
 def create(
     payload: BaseModel,
     issuer_key: JWK,
+    iss: str,
     sd: DisclosureMetadata | None = None,
     add_decoy_claims: bool = False,
     serialization_format: str = 'compact',
@@ -36,6 +36,9 @@ def create(
     Args:
       payload: Pydantic model whose fields become the delegate payload.
       issuer_key: JWK used to sign the resulting JWT.
+      iss: Issuer identifier emitted as the ``iss`` JWT claim. Verifiers use
+        it to locate the issuer's JWKS (Verifiable Intent §"JWKS Endpoint
+        Security"). MUST be a non-empty string.
       sd: Selective-disclosure metadata. ``None`` auto-derives from model
         annotations.
       add_decoy_claims: Add decoy ``_sd`` digests (RFC 9901 §4.2.5).
@@ -45,11 +48,16 @@ def create(
       An ``SDJWTIssuer`` whose ``.sd_jwt_issuance`` is the compact-serialized
       SD-JWT string.
     """
+    if not isinstance(iss, str) or not iss:
+        raise ValueError('iss must be a non-empty string')
+
     delegate_claims = common.delegate_claims_from_model(payload)
     if sd is None:
         sd = DisclosureMetadata.from_model(payload)
 
-    sd_claims = common.selectively_disclosable_claims(delegate_claims, sd)
+    sd_claims = common.selectively_disclosable_claims(
+        delegate_claims, sd, extra_claims={'iss': iss}
+    )
     return common.issue_sd_jwt(
         claims=sd_claims,
         issuer_key=issuer_key,
@@ -64,25 +72,22 @@ def verify(
     issuer_public_key: JWK,
     expected_aud: str | None = None,
     expected_nonce: str | None = None,
+    expected_iss: str | None = None,
 ) -> dict[str, Any]:
     """Verify an SD-JWT signature and return the fully-resolved payload.
 
     ``issuer_public_key`` MUST be a :class:`jwcrypto.jwk.JWK`. To verify with
     a ``cryptography`` EC public key (e.g. extracted from an ``x5c`` cert),
     wrap it via ``JWK.from_pyca(pub_key)`` first.
+
+    The verified payload MUST carry a non-empty ``iss`` claim. When
+    ``expected_iss`` is provided, it MUST equal the payload's ``iss``.
     """
-
-    def cb_get_issuer_key(
-        _issuer: str,
-        _header_parameters: dict[str, Any],
-    ) -> JWK:
-        return issuer_public_key
-
-    verifier = SDJWTVerifier(
+    payload = common.verify_signature(
         token,
-        cb_get_issuer_key,
+        issuer_public_key,
         expected_aud=expected_aud,
         expected_nonce=expected_nonce,
-        serialization_format='compact',
     )
-    return verifier.get_verified_payload()
+    common.verify_iss_claim(payload, expected_iss=expected_iss)
+    return payload

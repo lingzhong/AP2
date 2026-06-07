@@ -26,6 +26,7 @@ from ap2.sdk.sdjwt import (
 from ap2.sdk.sdjwt.chain import verify_chain as verify_delegate_sd_jwt
 from ap2.sdk.utils import b64url_decode, b64url_encode, ec_key_to_jwk
 from ap2.tests.conftest import (
+    TEST_ISS,
     fake_sd_jwt,
     make_cnf,
     sample_payment_mandate,
@@ -162,6 +163,7 @@ def test_verify_single_token_with_key(user_key, user_public_key):
             )
         ],
         issuer_key=user_key,
+        iss=TEST_ISS,
     )
     payloads = client.verify(
         token=token,
@@ -182,6 +184,7 @@ def test_verify_single_token_wrong_key(user_key):
             )
         ],
         issuer_key=user_key,
+        iss=TEST_ISS,
     )
     wrong_key = ec.generate_private_key(ec.SECP256R1()).public_key()
     with pytest.raises(Exception):
@@ -210,6 +213,7 @@ def test_delegation_chain_cnf_binding(
             )
         ],
         issuer_key=user_key,
+        iss=TEST_ISS,
     )
     tok_chain = holder.present(
         holder_key=agent_key,
@@ -246,6 +250,7 @@ def test_delegation_chain_cnf_mismatch(
             )
         ],
         issuer_key=user_key,
+        iss=TEST_ISS,
     )
     tok_chain = holder.present(
         holder_key=other_jwk,
@@ -273,6 +278,7 @@ def test_temporal_expired_token(user_key, user_public_key, holder):
     )
     claims = payload.model_dump(by_alias=True, exclude_none=True)
     claims['exp'] = 1000
+    claims['iss'] = TEST_ISS
 
     issuer = SDJWTIssuer(
         user_claims=claims,
@@ -295,6 +301,7 @@ def test_temporal_future_iat(user_key, user_public_key, holder):
     )
     claims = payload.model_dump(by_alias=True, exclude_none=True)
     claims['iat'] = 9999999999
+    claims['iss'] = TEST_ISS
 
     issuer = SDJWTIssuer(
         user_claims=claims,
@@ -322,6 +329,7 @@ def test_temporal_clock_skew_within_tolerance(
     )
     claims = payload.model_dump(by_alias=True, exclude_none=True)
     claims['exp'] = now - 100
+    claims['iss'] = TEST_ISS
 
     issuer = SDJWTIssuer(
         user_claims=claims,
@@ -353,6 +361,7 @@ def test_delegation_chain_selective_disclosure(
     open_tok = client.create(
         payloads=[payload],
         issuer_key=user_key,
+        iss=TEST_ISS,
         sd=DisclosureMetadata(sd_keys=['payee', 'payment_amount']),
     )
 
@@ -394,7 +403,11 @@ def test_verify_x5c_chain_anchors_to_root():
         leaf_cert.public_bytes(serialization.Encoding.DER)
     ).decode('utf-8')
 
-    claims = {'vct': 'mandate.payment.open.1', 'iat': int(time.time())}
+    claims = {
+        'vct': 'mandate.payment.open.1',
+        'iat': int(time.time()),
+        'iss': TEST_ISS,
+    }
     issuer = SDJWTIssuer(
         user_claims=claims,
         issuer_key=leaf_jwk,
@@ -427,7 +440,11 @@ def test_verify_x5c_chain_anchors_via_intermediate():
         int_cert.public_bytes(serialization.Encoding.DER)
     ).decode('utf-8')
 
-    claims = {'vct': 'mandate.payment.open.1', 'iat': int(time.time())}
+    claims = {
+        'vct': 'mandate.payment.open.1',
+        'iat': int(time.time()),
+        'iss': TEST_ISS,
+    }
     issuer = SDJWTIssuer(
         user_claims=claims,
         issuer_key=leaf_jwk,
@@ -458,7 +475,11 @@ def test_verify_x5c_chain_fails_no_trusted_root():
         leaf_cert.public_bytes(serialization.Encoding.DER)
     ).decode('utf-8')
 
-    claims = {'vct': 'mandate.payment.open.1', 'iat': int(time.time())}
+    claims = {
+        'vct': 'mandate.payment.open.1',
+        'iat': int(time.time()),
+        'iss': TEST_ISS,
+    }
     issuer = SDJWTIssuer(
         user_claims=claims,
         issuer_key=leaf_jwk,
@@ -524,6 +545,7 @@ def test_three_step_bank_sa_cp_merchant_flow():
             payee=Merchant(id='m-1', name='Shop'),
         ),
         issuer_key=bank_key,
+        iss='https://bank.example',
         sd=DisclosureMetadata(sd_keys=['amount', 'payee']),
     ).sd_jwt_issuance
     assert bank_segment.endswith('~'), "Bank SD-JWT must end with '~'"

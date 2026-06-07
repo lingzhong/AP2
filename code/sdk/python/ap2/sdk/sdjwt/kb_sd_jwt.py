@@ -21,7 +21,6 @@ from typing import Any
 from ap2.sdk.disclosure_metadata import DisclosureMetadata
 from ap2.sdk.sdjwt import common
 from ap2.sdk.sdjwt.common import HashMode, ParsedToken
-from ap2.sdk.sdjwt.sd_jwt import verify as sd_jwt_verify
 from ap2.sdk.utils import b64url_decode
 from jwcrypto.jwk import JWK
 from pydantic import BaseModel
@@ -118,7 +117,7 @@ def verify(
     prev_key = prev_token.cnf_jwk()
     if prev_key is None:
         raise ValueError('Previous token missing cnf.jwk')
-    payload = sd_jwt_verify(token.canonical, prev_key)
+    payload = common.verify_signature(token.canonical, prev_key)
     # Resolve SD-JWT digests in delegate_payload against token disclosures.
     # CMWallet places mandate commitment digests directly in delegate_payload
     # rather than via a standard top-level _sd array; this step normalises

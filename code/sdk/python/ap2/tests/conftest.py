@@ -21,6 +21,9 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from jwcrypto.jwk import JWK
 
 
+TEST_ISS = 'https://issuer.test.example'
+
+
 @pytest.fixture
 def issuer_key():
     """JWK usable as an issuer/agent signing key."""
