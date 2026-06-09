@@ -353,3 +353,52 @@ def test_present_hash_mode_plumbs_through_to_primitive(issuer_key):
     payload = json.loads(_b64.urlsafe_b64decode(padded))
     assert 'issuer_jwt_hash' in payload
     assert 'sd_hash' not in payload
+
+
+# ── iss claim plumbing through MandateClient ────────────────────────────
+
+
+_TEST_ISS = 'https://issuer.example/agents/agent-1'
+
+
+def _payment_payload():
+    return PaymentMandate(
+        transaction_id='tx_iss',
+        payee=Merchant(name='Shop', id='s-1'),
+        payment_amount=Amount(amount=1000, currency='USD'),
+        payment_instrument=PaymentInstrument(id='pi-1', type='credit'),
+    )
+
+
+def test_create_plumbs_iss_into_root_jwt(issuer_key, issuer_public_key):
+    """``MandateClient.create(..., iss=...)`` emits ``iss`` for verifiers."""
+    client = MandateClient()
+    token = client.create(
+        payloads=[_payment_payload()],
+        issuer_key=issuer_key,
+        iss=_TEST_ISS,
+    )
+    mandate = client.verify(
+        token,
+        issuer_public_key,
+        payload_type=PaymentMandate,
+        expected_iss=_TEST_ISS,
+    )
+    assert mandate.mandate_payload.transaction_id == 'tx_iss'
+
+
+def test_verify_rejects_mismatched_iss(issuer_key, issuer_public_key):
+    """A token's ``iss`` is enforced when ``expected_iss`` is supplied."""
+    client = MandateClient()
+    token = client.create(
+        payloads=[_payment_payload()],
+        issuer_key=issuer_key,
+        iss=_TEST_ISS,
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        client.verify(
+            token,
+            issuer_public_key,
+            payload_type=PaymentMandate,
+            expected_iss='https://other.example',
+        )

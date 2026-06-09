@@ -3,9 +3,9 @@
 This module owns the root, issuer-signed SD-JWT: the very first token in a
 delegation chain. It exposes:
 
-- ``create(payload, issuer_key, sd=None)`` — sign an SD-JWT.
-- ``verify(token, issuer_public_key, ...)`` — verify signature and resolve
-  disclosures into a plain ``dict``.
+- ``create(payload, issuer_key, iss=None, sd=None)`` — sign an SD-JWT.
+- ``verify(token, issuer_public_key, expected_iss=None, ...)`` — verify
+  signature and resolve disclosures into a plain ``dict``.
 """
 
 from __future__ import annotations
@@ -20,9 +20,10 @@ from sd_jwt.issuer import SDJWTIssuer
 from sd_jwt.verifier import SDJWTVerifier
 
 
-def create(
+def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal)
     payload: BaseModel,
     issuer_key: JWK,
+    iss: str | None = None,
     sd: DisclosureMetadata | None = None,
     add_decoy_claims: bool = False,
     serialization_format: str = 'compact',
@@ -36,6 +37,10 @@ def create(
     Args:
       payload: Pydantic model whose fields become the delegate payload.
       issuer_key: JWK used to sign the resulting JWT.
+      iss: Optional issuer identifier (RFC 7519 §4.1.1). When provided, it is
+        emitted as a top-level ``iss`` claim on the SD-JWT, enabling
+        verifiers to resolve the issuer's JWKS endpoint per Verifiable
+        Intent §3.1.
       sd: Selective-disclosure metadata. ``None`` auto-derives from model
         annotations.
       add_decoy_claims: Add decoy ``_sd`` digests (RFC 9901 §4.2.5).
@@ -49,7 +54,10 @@ def create(
     if sd is None:
         sd = DisclosureMetadata.from_model(payload)
 
-    sd_claims = common.selectively_disclosable_claims(delegate_claims, sd)
+    extra_claims: dict[str, Any] | None = {'iss': iss} if iss else None
+    sd_claims = common.selectively_disclosable_claims(
+        delegate_claims, sd, extra_claims
+    )
     return common.issue_sd_jwt(
         claims=sd_claims,
         issuer_key=issuer_key,
@@ -64,12 +72,18 @@ def verify(
     issuer_public_key: JWK,
     expected_aud: str | None = None,
     expected_nonce: str | None = None,
+    expected_iss: str | None = None,
 ) -> dict[str, Any]:
     """Verify an SD-JWT signature and return the fully-resolved payload.
 
     ``issuer_public_key`` MUST be a :class:`jwcrypto.jwk.JWK`. To verify with
     a ``cryptography`` EC public key (e.g. extracted from an ``x5c`` cert),
     wrap it via ``JWK.from_pyca(pub_key)`` first.
+
+    When ``expected_iss`` is provided, the resolved payload's ``iss`` claim
+    MUST match. This is the verifier-side enforcement of Verifiable Intent
+    §3.1 (JWKS endpoint security): a verifier that trusts an issuer key for
+    a particular ``iss`` rejects tokens whose ``iss`` was tampered with.
     """
 
     def cb_get_issuer_key(
@@ -85,4 +99,6 @@ def verify(
         expected_nonce=expected_nonce,
         serialization_format='compact',
     )
-    return verifier.get_verified_payload()
+    payload = verifier.get_verified_payload()
+    common.verify_expected_iss(payload, expected_iss=expected_iss)
+    return payload

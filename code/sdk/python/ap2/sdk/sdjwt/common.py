@@ -309,3 +309,25 @@ def verify_expected_claims(
             f"{token_label} nonce mismatch: expected '{expected_nonce}',"
             f" got '{payload.get('nonce')}'"
         )
+
+
+def verify_expected_iss(
+    payload: dict[str, Any],
+    *,
+    expected_iss: str | None,
+    token_label: str = 'SD-JWT',
+) -> None:
+    """Validate the ``iss`` claim against ``expected_iss``.
+
+    No-op when ``expected_iss`` is ``None``. Otherwise the resolved
+    payload's ``iss`` claim MUST be a string equal to ``expected_iss``;
+    a missing or mismatched ``iss`` raises ``ValueError``.
+    """
+    if expected_iss is None:
+        return
+    actual = payload.get('iss')
+    if actual != expected_iss:
+        raise ValueError(
+            f"{token_label} iss mismatch: expected '{expected_iss}',"
+            f" got '{actual}'"
+        )
