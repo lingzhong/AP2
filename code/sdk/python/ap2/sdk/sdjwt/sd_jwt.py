@@ -20,10 +20,11 @@ from sd_jwt.issuer import SDJWTIssuer
 from sd_jwt.verifier import SDJWTVerifier
 
 
-def create(
+def create(  # noqa: PLR0913  (public create() surface: each kwarg is orthogonal)
     payload: BaseModel,
     issuer_key: JWK,
     sd: DisclosureMetadata | None = None,
+    iss: str | None = None,
     add_decoy_claims: bool = False,
     serialization_format: str = 'compact',
 ) -> SDJWTIssuer:
@@ -38,6 +39,10 @@ def create(
       issuer_key: JWK used to sign the resulting JWT.
       sd: Selective-disclosure metadata. ``None`` auto-derives from model
         annotations.
+      iss: Optional JWT ``iss`` (issuer) claim, emitted as a top-level,
+        non-disclosable claim. Recommended by the Verifiable Intent
+        spec's JWKS Endpoint Security guidance so verifiers can locate
+        the issuer's JWKS.
       add_decoy_claims: Add decoy ``_sd`` digests (RFC 9901 §4.2.5).
       serialization_format: SD-JWT serialization format.
 
@@ -49,7 +54,10 @@ def create(
     if sd is None:
         sd = DisclosureMetadata.from_model(payload)
 
-    sd_claims = common.selectively_disclosable_claims(delegate_claims, sd)
+    extra_claims: dict[str, Any] | None = {'iss': iss} if iss else None
+    sd_claims = common.selectively_disclosable_claims(
+        delegate_claims, sd, extra_claims
+    )
     return common.issue_sd_jwt(
         claims=sd_claims,
         issuer_key=issuer_key,
@@ -64,12 +72,16 @@ def verify(
     issuer_public_key: JWK,
     expected_aud: str | None = None,
     expected_nonce: str | None = None,
+    expected_iss: str | None = None,
 ) -> dict[str, Any]:
     """Verify an SD-JWT signature and return the fully-resolved payload.
 
     ``issuer_public_key`` MUST be a :class:`jwcrypto.jwk.JWK`. To verify with
     a ``cryptography`` EC public key (e.g. extracted from an ``x5c`` cert),
     wrap it via ``JWK.from_pyca(pub_key)`` first.
+
+    When ``expected_iss`` is set, the token's ``iss`` claim is checked
+    against it; a missing or mismatched ``iss`` raises ``ValueError``.
     """
 
     def cb_get_issuer_key(
@@ -85,4 +97,10 @@ def verify(
         expected_nonce=expected_nonce,
         serialization_format='compact',
     )
-    return verifier.get_verified_payload()
+    payload = verifier.get_verified_payload()
+    if expected_iss is not None and payload.get('iss') != expected_iss:
+        raise ValueError(
+            f"SD-JWT iss mismatch: expected '{expected_iss}', "
+            f"got '{payload.get('iss')}'"
+        )
+    return payload
