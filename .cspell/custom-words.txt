@@ -149,8 +149,11 @@ ropeproject
 RPCURL
 Rulebook
 screenreaders
+sdjwt
 setlocal
 sharedpref
+shellcheck
+shfmt
 Shopcider
 Shopee
 sideloaded
