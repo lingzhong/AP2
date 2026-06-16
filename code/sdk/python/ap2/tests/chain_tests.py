@@ -191,6 +191,65 @@ def test_verify_single_token_wrong_key(user_key):
         )
 
 
+# ── verify_delegate_sd_jwt: iss (root issuer) verification ───────────────
+
+
+def test_chain_root_iss_matches(user_key, user_public_key, agent_key, holder):
+    """A chain whose root carries the expected ``iss`` verifies."""
+    client = MandateClient()
+    open_tok = client.create(
+        payloads=[
+            OpenPaymentMandate(constraints=[], cnf=make_cnf(agent_key))
+        ],
+        issuer_key=user_key,
+        iss='https://issuer.example/',
+    )
+    tok_chain = holder.present(
+        holder_key=agent_key,
+        mandate_token=open_tok,
+        payloads=[sample_payment_mandate()],
+        aud='merchant',
+        nonce='merchant-nonce',
+    )
+    payloads = holder.verify(
+        token=tok_chain,
+        key_or_provider=lambda _token: user_public_key,
+        expected_iss='https://issuer.example/',
+        expected_aud='merchant',
+        expected_nonce='merchant-nonce',
+    )
+    assert len(payloads) == 2
+
+
+def test_chain_root_iss_mismatch_raises(
+    user_key, user_public_key, agent_key, holder
+):
+    """A chain whose root ``iss`` differs from ``expected_iss`` is rejected."""
+    client = MandateClient()
+    open_tok = client.create(
+        payloads=[
+            OpenPaymentMandate(constraints=[], cnf=make_cnf(agent_key))
+        ],
+        issuer_key=user_key,
+        iss='https://issuer.example/',
+    )
+    tok_chain = holder.present(
+        holder_key=agent_key,
+        mandate_token=open_tok,
+        payloads=[sample_payment_mandate()],
+        aud='merchant',
+        nonce='merchant-nonce',
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        holder.verify(
+            token=tok_chain,
+            key_or_provider=lambda _token: user_public_key,
+            expected_iss='https://attacker.example/',
+            expected_aud='merchant',
+            expected_nonce='merchant-nonce',
+        )
+
+
 # ── verify_delegate_sd_jwt: delegation chain ─────────────────────────────
 
 

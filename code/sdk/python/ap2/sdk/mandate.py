@@ -117,6 +117,7 @@ class SdJwtMandate(Mandate[T]):
         compact_serialization: str,
         issuer_public_key: JWK,
         payload_type: type[T],
+        expected_iss: str | None = None,
         expected_aud: str | None = None,
         expected_nonce: str | None = None,
     ) -> SdJwtMandate[T]:
@@ -124,6 +125,7 @@ class SdJwtMandate(Mandate[T]):
         verified_payload = sd_jwt.verify(
             compact_serialization,
             issuer_public_key,
+            expected_iss=expected_iss,
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
         )
@@ -157,17 +159,21 @@ class MandateClient:
         self,
         payloads: list[Any],
         issuer_key: JWK,
+        iss: str | None = None,
         sd: DisclosureMetadata | None = None,
     ) -> str:
         """Sign a root SD-JWT for ``payloads[0]``.
 
         See :func:`ap2.sdk.sdjwt.sd_jwt.create` for details. ``sd=None``
         auto-derives selective-disclosure metadata from the payload model's
-        annotations.
+        annotations. When ``iss`` is provided it is added as a top-level,
+        non-disclosable JWT claim so verifiers can resolve the issuer's
+        signing key via a JWKS endpoint keyed by ``iss``.
         """
         issuer = sd_jwt.create(
             payload=payloads[0],
             issuer_key=issuer_key,
+            iss=iss,
             sd=sd,
         )
         return issuer.sd_jwt_issuance
@@ -177,6 +183,7 @@ class MandateClient:
         token: str,
         key_or_provider: JWK | PublicKeyProvider,
         payload_type: type[T] | None = None,
+        expected_iss: str | None = None,
         expected_aud: str | None = None,
         expected_nonce: str | None = None,
         clock_skew_seconds: int = 300,
@@ -257,6 +264,7 @@ class MandateClient:
             tokens=parsed_tokens,
             public_key_provider=public_key_provider,
             clock_skew_seconds=clock_skew_seconds,
+            expected_iss=expected_iss,
             expected_aud=expected_aud,
             expected_nonce=expected_nonce,
             current_time=current_time,

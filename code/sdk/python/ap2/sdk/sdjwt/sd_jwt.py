@@ -23,6 +23,7 @@ from sd_jwt.verifier import SDJWTVerifier
 def create(
     payload: BaseModel,
     issuer_key: JWK,
+    iss: str | None = None,
     sd: DisclosureMetadata | None = None,
     add_decoy_claims: bool = False,
     serialization_format: str = 'compact',
@@ -36,6 +37,11 @@ def create(
     Args:
       payload: Pydantic model whose fields become the delegate payload.
       issuer_key: JWK used to sign the resulting JWT.
+      iss: Optional ``iss`` (issuer) claim. Setting it lets verifiers resolve
+        the issuer's signing key via a JWKS endpoint keyed by ``iss``, as
+        recommended by Verifiable Intent's JWKS endpoint security guidance
+        (https://verifiableintent.dev/spec/security-model/#31-jwks-endpoint-security).
+        The value is added as a top-level, non-disclosable JWT claim.
       sd: Selective-disclosure metadata. ``None`` auto-derives from model
         annotations.
       add_decoy_claims: Add decoy ``_sd`` digests (RFC 9901 §4.2.5).
@@ -49,7 +55,10 @@ def create(
     if sd is None:
         sd = DisclosureMetadata.from_model(payload)
 
-    sd_claims = common.selectively_disclosable_claims(delegate_claims, sd)
+    extra_claims: dict[str, Any] | None = {'iss': iss} if iss is not None else None
+    sd_claims = common.selectively_disclosable_claims(
+        delegate_claims, sd, extra_claims
+    )
     return common.issue_sd_jwt(
         claims=sd_claims,
         issuer_key=issuer_key,
@@ -62,6 +71,7 @@ def create(
 def verify(
     token: str,
     issuer_public_key: JWK,
+    expected_iss: str | None = None,
     expected_aud: str | None = None,
     expected_nonce: str | None = None,
 ) -> dict[str, Any]:
@@ -70,6 +80,13 @@ def verify(
     ``issuer_public_key`` MUST be a :class:`jwcrypto.jwk.JWK`. To verify with
     a ``cryptography`` EC public key (e.g. extracted from an ``x5c`` cert),
     wrap it via ``JWK.from_pyca(pub_key)`` first.
+
+    When ``expected_iss`` is provided, the token's ``iss`` claim is matched
+    exactly after signature verification. Callers that resolve the verifying
+    key from a JWKS endpoint keyed by ``iss`` should set this to defend
+    against issuer-confusion: see the Verifiable Intent JWKS endpoint
+    security guidance
+    (https://verifiableintent.dev/spec/security-model/#31-jwks-endpoint-security).
     """
 
     def cb_get_issuer_key(
@@ -85,4 +102,11 @@ def verify(
         expected_nonce=expected_nonce,
         serialization_format='compact',
     )
-    return verifier.get_verified_payload()
+    payload = verifier.get_verified_payload()
+    if expected_iss is not None:
+        actual_iss = payload.get('iss')
+        if actual_iss != expected_iss:
+            raise ValueError(
+                f"iss mismatch: expected '{expected_iss}', got '{actual_iss}'"
+            )
+    return payload

@@ -169,6 +169,7 @@ Truelayer
 Trulioo
 udpa
 unmarshal
+verifiableintent
 viewmodel
 vulnz
 Wallex
