@@ -20,7 +20,7 @@ from ap2.sdk.sdjwt import (
     sd_jwt,
 )
 from ap2.sdk.utils import b64url_encode
-from ap2.tests.conftest import fake_sd_jwt, make_cnf
+from ap2.tests.conftest import TEST_ISS, fake_sd_jwt, make_cnf
 from cryptography.hazmat.primitives.asymmetric import ec
 
 
@@ -38,7 +38,7 @@ def _payment_payload():
 
 def test_create_then_verify_roundtrip(issuer_key, issuer_public_key):
     """A freshly-created SD-JWT verifies with the issuer's public key."""
-    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key, iss=TEST_ISS)
     resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
     assert 'delegate_payload' in resolved
     disclosed = [i for i in resolved['delegate_payload'] if isinstance(i, dict)]
@@ -48,7 +48,7 @@ def test_create_then_verify_roundtrip(issuer_key, issuer_public_key):
 
 def test_verify_wrong_key_raises(issuer_key):
     """Verification with the wrong public key raises."""
-    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key, iss=TEST_ISS)
     wrong_key = ec.generate_private_key(ec.SECP256R1()).public_key()
     with pytest.raises(Exception):
         sd_jwt.verify(issuer.sd_jwt_issuance, wrong_key)
@@ -57,12 +57,14 @@ def test_verify_wrong_key_raises(issuer_key):
 def test_create_rejects_non_basemodel_payload(issuer_key):
     """``create`` refuses non-Pydantic payloads."""
     with pytest.raises(TypeError, match='pydantic.BaseModel'):
-        sd_jwt.create(payload={'vct': 'x'}, issuer_key=issuer_key)
+        sd_jwt.create(
+            payload={'vct': 'x'}, issuer_key=issuer_key, iss=TEST_ISS
+        )
 
 
 def test_create_emits_no_kb_binding_claims(issuer_key, issuer_public_key):
     """Root SD-JWT carries no ``iat``/``aud``/``nonce``/``sd_hash`` claims."""
-    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key, iss=TEST_ISS)
     resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
     assert 'iat' not in resolved
     assert 'aud' not in resolved
@@ -76,7 +78,7 @@ def test_create_emits_no_kb_binding_claims(issuer_key, issuer_public_key):
 
 def test_sdjwt_mandate_from_sd_jwt_happy(issuer_key, issuer_public_key):
     """``SdJwtMandate.from_sd_jwt`` parses the payload back into its type."""
-    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key, iss=TEST_ISS)
     parsed = SdJwtMandate.from_sd_jwt(
         issuer.sd_jwt_issuance, issuer_public_key, PaymentMandate
     )
@@ -88,7 +90,7 @@ def test_sdjwt_mandate_from_sd_jwt_happy(issuer_key, issuer_public_key):
 
 def test_sdjwt_mandate_wrong_key_raises(issuer_key):
     """A wrong public key fails the ``from_sd_jwt`` factory."""
-    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key, iss=TEST_ISS)
     wrong_key = ec.generate_private_key(ec.SECP256R1()).public_key()
     with pytest.raises(Exception):
         SdJwtMandate.from_sd_jwt(
@@ -199,6 +201,74 @@ def test_create_picks_up_sd_annotations(issuer_key, issuer_public_key):
     model = OpenPaymentMandate(
         constraints=[], cnf=make_cnf(dummy_key.public_key())
     )
-    issuer = sd_jwt.create(payload=model, issuer_key=issuer_key)
+    issuer = sd_jwt.create(payload=model, issuer_key=issuer_key, iss=TEST_ISS)
     resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
     assert 'delegate_payload' in resolved
+
+
+# ── iss claim handling ──────────────────────────────────────────────────
+
+
+def test_create_emits_iss_in_payload(issuer_key, issuer_public_key):
+    """``create`` writes ``iss`` as a top-level JWT claim, not a disclosure."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, iss=TEST_ISS
+    )
+    resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
+    assert resolved['iss'] == TEST_ISS
+
+
+def test_create_rejects_empty_iss(issuer_key):
+    """``create`` refuses empty ``iss`` values."""
+    with pytest.raises(ValueError, match="'iss' must be a non-empty string"):
+        sd_jwt.create(
+            payload=_payment_payload(), issuer_key=issuer_key, iss=''
+        )
+
+
+def test_verify_rejects_missing_iss(issuer_key, issuer_public_key):
+    """``verify`` rejects tokens whose payload omits ``iss``.
+
+    Manufactures the token via the lower-level helpers — bypassing
+    ``create``'s ``iss`` requirement — so the verifier-side guard is
+    exercised directly.
+    """
+    from ap2.sdk.sdjwt import common as _common
+
+    delegate_claims = _common.delegate_claims_from_model(_payment_payload())
+    sd_claims = _common.selectively_disclosable_claims(
+        delegate_claims, sd=None
+    )
+    issuer = _common.issue_sd_jwt(
+        claims=sd_claims,
+        issuer_key=issuer_key,
+        header_params=_common.header_parameters(issuer_key),
+        add_decoy_claims=False,
+        serialization_format='compact',
+    )
+    with pytest.raises(ValueError, match="missing required 'iss' claim"):
+        sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
+
+
+def test_verify_expected_iss_matches(issuer_key, issuer_public_key):
+    """``expected_iss`` succeeds when it matches the payload's ``iss``."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, iss=TEST_ISS
+    )
+    resolved = sd_jwt.verify(
+        issuer.sd_jwt_issuance, issuer_public_key, expected_iss=TEST_ISS
+    )
+    assert resolved['iss'] == TEST_ISS
+
+
+def test_verify_expected_iss_mismatch_raises(issuer_key, issuer_public_key):
+    """``expected_iss`` mismatch raises with both expected and actual values."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(), issuer_key=issuer_key, iss=TEST_ISS
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        sd_jwt.verify(
+            issuer.sd_jwt_issuance,
+            issuer_public_key,
+            expected_iss='https://other.example',
+        )

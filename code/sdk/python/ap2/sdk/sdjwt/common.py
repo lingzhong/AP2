@@ -309,3 +309,25 @@ def verify_expected_claims(
             f"{token_label} nonce mismatch: expected '{expected_nonce}',"
             f" got '{payload.get('nonce')}'"
         )
+
+
+def verify_iss(
+    payload: dict[str, Any],
+    *,
+    expected_iss: str | None,
+    token_label: str,
+) -> None:
+    """Validate the ``iss`` claim on a verified JWT payload.
+
+    The ``iss`` claim is required so verifiers can locate the issuer's JWKS
+    (Verifiable Intent §3.1 — JWKS Endpoint Security). When ``expected_iss``
+    is supplied, the payload's ``iss`` must match it exactly.
+    """
+    iss = payload.get('iss')
+    if not isinstance(iss, str) or not iss:
+        raise ValueError(f"{token_label} missing required 'iss' claim")
+    if expected_iss is not None and iss != expected_iss:
+        raise ValueError(
+            f"{token_label} iss mismatch: expected '{expected_iss}',"
+            f" got '{iss}'"
+        )

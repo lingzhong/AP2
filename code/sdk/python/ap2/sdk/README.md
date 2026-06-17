@@ -84,9 +84,9 @@ are free to change). Pick the mode via
 
 | Method | What it does |
 | --- | --- |
-| `create(payloads, issuer_key, sd=None)` | Sign a root SD-JWT via `sd_jwt.create`. `sd=None` auto-derives selective disclosure from the payload model's `x-selectively-disclosable-*` annotations. |
+| `create(payloads, issuer_key, iss, sd=None)` | Sign a root SD-JWT via `sd_jwt.create`. `iss` is the issuer identifier emitted as a non-selectively-disclosable JWT claim (required so verifiers can resolve the issuer's JWKS — Verifiable Intent §3.1). `sd=None` auto-derives selective disclosure from the payload model's `x-selectively-disclosable-*` annotations. |
 | `present(holder_key, mandate_token, payloads, claims_to_disclose=None, nonce=None, aud=None, hash_mode="sd_hash")` | Append one delegation hop on top of `mandate_token` via `kb_sd_jwt.create`. Open mandates with `cnf` create intermediate hops; closed mandates create terminal hops. Pass `hash_mode="issuer_jwt_hash"` to let the next delegate redact disclosures from the preceding SD-JWT. Call again on the result for more hops. |
-| `verify(token, key_or_provider, payload_type=None, expected_aud=None, expected_nonce=None, ...)` | Unified verifier via `chain.verify_chain`. `token` can be a single SD-JWT or any-depth `~~`-joined chain. Returns `SdJwtMandate[T]` for single, `list[dict]` of per-token effective payloads for chains. |
+| `verify(token, key_or_provider, payload_type=None, expected_iss=None, expected_aud=None, expected_nonce=None, ...)` | Unified verifier via `chain.verify_chain`. `token` can be a single SD-JWT or any-depth `~~`-joined chain. The root SD-JWT is always required to carry `iss`; when `expected_iss` is supplied, it must match exactly. Returns `SdJwtMandate[T]` for single, `list[dict]` of per-token effective payloads for chains. |
 | `get_closed_mandate_jwt(token)` | The leaf JWT of the chain (last `~~` segment, before any `~`). Its `sha256` is the canonical receipt `reference` — stable across depth and disclosure choices. |
 
 `claims_to_disclose` in `present()`: `None` → reveal all, `{}` → reveal
@@ -228,6 +228,7 @@ open_token = client.create(
         iat=now, exp=now + 3600,
     )],
     issuer_key=issuer_jwk,
+    iss="https://issuer.example",
 )
 
 # 2. Agent creates the closed mandate on top (one delegation hop).
@@ -249,6 +250,7 @@ chain = client.present(
 payloads = client.verify(
     token=chain,
     key_or_provider=lambda token: issuer_jwk,
+    expected_iss="https://issuer.example",
     expected_aud="merchant",
     expected_nonce="tx_abc",
 )
@@ -270,9 +272,11 @@ identical in shape.
 
 1. Split on `~~`; normalize each segment so its on-wire form matches what
    the signer saw.
-2. Token 0 uses `sd_jwt.verify(token, key_or_provider(parsed_token))`.
-   Providers that need `x5c` certificate validation should own their trusted
-   roots, for example via `X5cOrKidPublicKeyProvider`.
+2. Token 0 uses `sd_jwt.verify(token, key_or_provider(parsed_token),
+   expected_iss=expected_iss)`. The root SD-JWT MUST carry an `iss` claim;
+   `expected_iss` is checked against it when supplied (Verifiable Intent §3.1
+   — JWKS Endpoint Security). Providers that need `x5c` certificate validation
+   should own their trusted roots, for example via `X5cOrKidPublicKeyProvider`.
 3. KB-SD-JWT hops dispatch to `kb_sd_jwt.verify`, which validates either
    `typ=kb+sd-jwt+kb` (`cnf` required) or `typ=kb+sd-jwt` (no `cnf`).
    Each hop checks either `sd_hash` or `issuer_jwt_hash` against the

@@ -19,7 +19,7 @@ from ap2.sdk.sdjwt import (
     parse_token,
     sd_jwt,
 )
-from ap2.tests.conftest import make_cnf, sample_payment_mandate
+from ap2.tests.conftest import TEST_ISS, make_cnf, sample_payment_mandate
 from jwcrypto.jwk import JWK
 
 
@@ -59,6 +59,7 @@ def _root_open(issuer_key, holder_jwk) -> str:
     return sd_jwt.create(
         payload=OpenPaymentMandate(constraints=[], cnf=make_cnf(holder_jwk)),
         issuer_key=issuer_key,
+        iss=TEST_ISS,
     ).sd_jwt_issuance
 
 

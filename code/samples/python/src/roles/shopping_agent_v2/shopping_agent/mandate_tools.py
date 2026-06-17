@@ -60,6 +60,10 @@ from pydantic import ValidationError
 
 _logger = logging.getLogger('shopping_agent')
 
+# Issuer identifier emitted as the SD-JWT `iss` claim so verifiers can resolve
+# the agent-provider JWKS (Verifiable Intent §3.1 — JWKS Endpoint Security).
+AGENT_PROVIDER_ISS = 'https://agent-provider.example'
+
 _SCRIPT_DIR = Path(__file__).resolve().parent
 _AP2_ROOT = _SCRIPT_DIR.parent.parent
 _AGENT_KEY_PATH = TEMP_DB / 'agent_signing_key.pem'
@@ -387,6 +391,7 @@ def assemble_and_sign_mandates(
     open_checkout_sdjwt = client.create(
         payloads=[open_checkout_model],
         issuer_key=agent_provider_key,
+        iss=AGENT_PROVIDER_ISS,
     )
 
     checkout_reference = compute_sd_hash(parse_token(open_checkout_sdjwt))
@@ -403,6 +408,7 @@ def assemble_and_sign_mandates(
     open_payment_sdjwt = client.create(
         payloads=[open_payment_model],
         issuer_key=agent_provider_key,
+        iss=AGENT_PROVIDER_ISS,
     )
 
     open_checkout_id = 'open_chk_' + str(uuid.uuid4()).replace('-', '')
