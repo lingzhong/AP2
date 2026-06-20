@@ -309,3 +309,24 @@ def verify_expected_claims(
             f"{token_label} nonce mismatch: expected '{expected_nonce}',"
             f" got '{payload.get('nonce')}'"
         )
+
+
+def verify_expected_iss(
+    payload: dict[str, Any],
+    expected_iss: str | None,
+    token_label: str,
+) -> None:
+    """Validate the JWT ``iss`` claim against an expected value.
+
+    A verifier typically pins ``iss`` so it can route to the issuer's JWKS
+    endpoint per Verifiable Intent §3.1. When ``expected_iss`` is ``None``
+    this is a no-op; otherwise ``iss`` MUST be present and equal.
+    """
+    if expected_iss is None:
+        return
+    actual = payload.get('iss')
+    if actual != expected_iss:
+        raise ValueError(
+            f"{token_label} iss mismatch: expected '{expected_iss}',"
+            f" got '{actual}'"
+        )
