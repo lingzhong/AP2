@@ -36,6 +36,7 @@ from ap2.sdk.mandate import MandateClient
 from common import artifact_utils
 from common.a2a_message_builder import A2aMessageBuilder
 from common.constants import (
+  AGENT_PROVIDER_ISSUER_ID,
   AGENT_PROVIDER_KEY_PATH,
   AGENT_PROVIDER_PUB_PATH,
   CHECKOUT_MANDATE_SD_JWT_KEY,
@@ -173,6 +174,7 @@ def create_checkout_mandate(tool_context: ToolContext) -> str:
   sd_jwt = MandateClient().create(
       payloads=[payload],
       issuer_key=user_key,
+      issuer_id=AGENT_PROVIDER_ISSUER_ID,
   )
   tool_context.state["checkout_mandate_sdjwt"] = sd_jwt
   tool_context.state["checkout_hash"] = checkout_hash
@@ -217,6 +219,7 @@ def create_payment_mandate(tool_context: ToolContext) -> str:
   sd_jwt = MandateClient().create(
       payloads=[payload],
       issuer_key=user_key,
+      issuer_id=AGENT_PROVIDER_ISSUER_ID,
   )
   tool_context.state["payment_mandate_sdjwt"] = sd_jwt
   return sd_jwt

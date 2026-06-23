@@ -37,6 +37,9 @@ from jwcrypto.jwk import JWK
 from sd_jwt.issuer import SDJWTIssuer
 
 
+_TEST_ISSUER_ID = 'urn:ap2:test-issuer'
+
+
 def _parse(token: str) -> common.ParsedToken:
     return parse_token(token)
 
@@ -162,6 +165,7 @@ def test_verify_single_token_with_key(user_key, user_public_key):
             )
         ],
         issuer_key=user_key,
+        issuer_id=_TEST_ISSUER_ID,
     )
     payloads = client.verify(
         token=token,
@@ -182,6 +186,7 @@ def test_verify_single_token_wrong_key(user_key):
             )
         ],
         issuer_key=user_key,
+        issuer_id=_TEST_ISSUER_ID,
     )
     wrong_key = ec.generate_private_key(ec.SECP256R1()).public_key()
     with pytest.raises(Exception):
@@ -210,6 +215,7 @@ def test_delegation_chain_cnf_binding(
             )
         ],
         issuer_key=user_key,
+        issuer_id=_TEST_ISSUER_ID,
     )
     tok_chain = holder.present(
         holder_key=agent_key,
@@ -246,6 +252,7 @@ def test_delegation_chain_cnf_mismatch(
             )
         ],
         issuer_key=user_key,
+        issuer_id=_TEST_ISSUER_ID,
     )
     tok_chain = holder.present(
         holder_key=other_jwk,
@@ -353,6 +360,7 @@ def test_delegation_chain_selective_disclosure(
     open_tok = client.create(
         payloads=[payload],
         issuer_key=user_key,
+        issuer_id=_TEST_ISSUER_ID,
         sd=DisclosureMetadata(sd_keys=['payee', 'payment_amount']),
     )
 
@@ -524,6 +532,7 @@ def test_three_step_bank_sa_cp_merchant_flow():
             payee=Merchant(id='m-1', name='Shop'),
         ),
         issuer_key=bank_key,
+        issuer_id='urn:ap2:test-bank',
         sd=DisclosureMetadata(sd_keys=['amount', 'payee']),
     ).sd_jwt_issuance
     assert bank_segment.endswith('~'), "Bank SD-JWT must end with '~'"

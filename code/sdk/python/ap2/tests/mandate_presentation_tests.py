@@ -15,6 +15,9 @@ from ap2.tests.conftest import make_cnf
 from jwcrypto.jwk import JWK
 
 
+_TEST_ISSUER_ID = 'urn:ap2:test-issuer'
+
+
 def _decode_jwt_payload(token: str) -> dict:
     """Decode the JWT payload section without signature verification."""
     jwt_part = token.split('~', maxsplit=1)[0]
@@ -36,6 +39,7 @@ def test_present_closed_mandate_omits_kb_jwt(issuer_key):
     open_jwt = client.create(
         payloads=[open_payload],
         issuer_key=issuer_key,
+        issuer_id=_TEST_ISSUER_ID,
     )
 
     # 2. Create a Closed Mandate using present
@@ -73,7 +77,7 @@ def test_present_open_mandate_requires_aud_and_nonce(issuer_key):
     client = MandateClient()
     holder_key = JWK.generate(kty='EC', crv='P-256')
     open_payload = OpenPaymentMandate(constraints=[], cnf=make_cnf(holder_key))
-    open_jwt = client.create(payloads=[open_payload], issuer_key=issuer_key)
+    open_jwt = client.create(payloads=[open_payload], issuer_key=issuer_key, issuer_id=_TEST_ISSUER_ID)
 
     next_key = JWK.generate(kty='EC', crv='P-256')
     delegation_payload = OpenPaymentMandate(
@@ -117,7 +121,7 @@ def test_present_closed_mandate_injects_binding_claims_when_provided(
     client = MandateClient()
     holder_key = JWK.generate(kty='EC', crv='P-256')
     open_payload = OpenPaymentMandate(constraints=[], cnf=make_cnf(holder_key))
-    open_jwt = client.create(payloads=[open_payload], issuer_key=issuer_key)
+    open_jwt = client.create(payloads=[open_payload], issuer_key=issuer_key, issuer_id=_TEST_ISSUER_ID)
 
     closed_payload = PaymentMandate(
         transaction_id='tx_789',
@@ -147,7 +151,7 @@ def test_present_closed_mandate_omits_binding_claims_when_not_provided(
     client = MandateClient()
     holder_key = JWK.generate(kty='EC', crv='P-256')
     open_payload = OpenPaymentMandate(constraints=[], cnf=make_cnf(holder_key))
-    open_jwt = client.create(payloads=[open_payload], issuer_key=issuer_key)
+    open_jwt = client.create(payloads=[open_payload], issuer_key=issuer_key, issuer_id=_TEST_ISSUER_ID)
 
     closed_payload = PaymentMandate(
         transaction_id='tx_789',

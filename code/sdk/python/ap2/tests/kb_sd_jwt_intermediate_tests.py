@@ -54,11 +54,15 @@ def _verify(token: str, prev_token: str, prev_issuer_key: JWK, **kwargs):
     )
 
 
+_TEST_ISSUER_ID = 'urn:ap2:test-issuer'
+
+
 def _root_open(issuer_key, holder_jwk) -> str:
     """Helper: sign a root OpenPaymentMandate with ``holder_jwk`` bound to cnf."""
     return sd_jwt.create(
         payload=OpenPaymentMandate(constraints=[], cnf=make_cnf(holder_jwk)),
         issuer_key=issuer_key,
+        issuer_id=_TEST_ISSUER_ID,
     ).sd_jwt_issuance
 
 

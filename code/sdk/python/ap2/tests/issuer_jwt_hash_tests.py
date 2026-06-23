@@ -107,6 +107,7 @@ def _build_three_hop_chain(
     bank = sd_jwt.create(
         payload=_bank_open_with_sd(sa_pub),
         issuer_key=bank_key,
+        issuer_id='urn:ap2:test-bank',
         sd=DisclosureMetadata(sd_keys=['payment_amount', 'payee']),
     ).sd_jwt_issuance
 

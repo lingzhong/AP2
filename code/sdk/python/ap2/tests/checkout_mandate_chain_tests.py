@@ -21,6 +21,9 @@ from cryptography.hazmat.primitives.asymmetric import ec
 _DUMMY_KEY = ec.generate_private_key(ec.SECP256R1())
 
 
+_TEST_ISSUER_ID = 'urn:ap2:test-issuer'
+
+
 def test_checkout_chain_parse_wrong_payload_count():
     """parse() requires exactly 2 payloads."""
     with pytest.raises(ValueError, match='exactly 2'):
@@ -90,6 +93,7 @@ def test_full_checkout_end_to_end(
             )
         ],
         issuer_key=user_key,
+        issuer_id=_TEST_ISSUER_ID,
     )
     checkout_jwt = make_checkout_jwt(
         merchant=Merchant(id='m-1', name='Store'),

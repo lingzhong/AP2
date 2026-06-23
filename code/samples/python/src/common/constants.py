@@ -8,6 +8,11 @@ from pathlib import Path
 PAYMENT_MANDATE_SD_JWT_KEY = "ap2.mandates.PaymentMandateSdJwt"
 CHECKOUT_MANDATE_SD_JWT_KEY = "ap2.mandates.CheckoutMandateSdJwt"
 
+# Stable issuer identifier emitted as the SD-JWT ``iss`` claim. Verifiers use
+# this to resolve the agent provider's JWKS and bind the signing key to the
+# asserted issuer identity.
+AGENT_PROVIDER_ISSUER_ID = "urn:ap2:sample:agent-provider"
+
 TEMP_DB = Path(os.environ.get("TEMP_DB_DIR", ".temp-db"))
 AGENT_PROVIDER_KEY_PATH = TEMP_DB / "agent_provider_signing_key.pem"
 AGENT_PROVIDER_PUB_PATH = TEMP_DB / "agent_provider_signing_key.pub"
