@@ -100,6 +100,12 @@ ipython_config.py
 Pipfile.lock
 Pipfile
 
+# uv
+#   uv.lock is intentionally not tracked: a locally-generated lockfile can pin
+#   packages to a private registry mirror, which then breaks `uv sync` for any
+#   contributor without access to that mirror. See PR #246 / issue #242.
+uv.lock
+
 # PEP 582; used by e.g. github.com/David-OConnor/pyflow
 __pypackages__/
 
