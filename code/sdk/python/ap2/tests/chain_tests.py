@@ -574,3 +574,61 @@ def test_three_step_bank_sa_cp_merchant_flow():
     assert payloads[2]['transaction_id'] == 'tx_abc'  # CP's closed mandate
     leaf_jwt = MandateClient().get_closed_mandate_jwt(chain_step3)
     assert leaf_jwt == cp_segment.split('~', 1)[0]
+
+
+# ── expected_root_iss (Verifiable Intent §3.1) ───────────────────────────
+
+
+def _root_with_iss(user_key, iss: str | None) -> str:
+    return sd_jwt.create(
+        payload=OpenPaymentMandate(constraints=[], cnf=make_cnf(user_key)),
+        issuer_key=user_key,
+        iss=iss,
+    ).sd_jwt_issuance
+
+
+def test_verify_chain_accepts_matching_root_iss(user_key, user_public_key):
+    """``expected_root_iss`` succeeds when the root JWT ``iss`` matches."""
+    token = _root_with_iss(user_key, 'https://issuer.example')
+    payloads = verify_delegate_sd_jwt(
+        tokens=_parse_many([token]),
+        public_key_provider=lambda _token: user_public_key,
+        expected_root_iss='https://issuer.example',
+    )
+    assert len(payloads) == 1
+
+
+def test_verify_chain_rejects_root_iss_mismatch(user_key, user_public_key):
+    """``expected_root_iss`` raises when the root JWT ``iss`` differs."""
+    token = _root_with_iss(user_key, 'https://issuer.example')
+    with pytest.raises(ValueError, match='iss mismatch'):
+        verify_delegate_sd_jwt(
+            tokens=_parse_many([token]),
+            public_key_provider=lambda _token: user_public_key,
+            expected_root_iss='https://other.example',
+        )
+
+
+def test_verify_chain_rejects_root_iss_when_missing(
+    user_key, user_public_key
+):
+    """``expected_root_iss`` raises if the root JWT has no ``iss`` claim."""
+    token = _root_with_iss(user_key, None)
+    with pytest.raises(ValueError, match='iss mismatch'):
+        verify_delegate_sd_jwt(
+            tokens=_parse_many([token]),
+            public_key_provider=lambda _token: user_public_key,
+            expected_root_iss='https://issuer.example',
+        )
+
+
+def test_verify_chain_does_not_pin_root_iss_when_none(
+    user_key, user_public_key
+):
+    """When ``expected_root_iss`` is None, ``iss`` is not validated."""
+    token = _root_with_iss(user_key, 'https://issuer.example')
+    payloads = verify_delegate_sd_jwt(
+        tokens=_parse_many([token]),
+        public_key_provider=lambda _token: user_public_key,
+    )
+    assert len(payloads) == 1

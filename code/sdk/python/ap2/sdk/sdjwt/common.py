@@ -289,12 +289,36 @@ def issue_sd_jwt(
     )
 
 
+def verify_expected_iss(
+    payload: dict[str, Any],
+    *,
+    expected_iss: str | None,
+    token_label: str,
+) -> None:
+    """Validate the JWT ``iss`` claim against an expected issuer.
+
+    Verifiable Intent §3.1 (JWKS Endpoint Security) recommends that an
+    issued SD-JWT carry an ``iss`` claim so a relying party can resolve the
+    issuer's JWKS endpoint. When ``expected_iss`` is provided, the verifier
+    enforces an exact match.
+    """
+    if expected_iss is None:
+        return
+    actual = payload.get('iss')
+    if actual != expected_iss:
+        raise ValueError(
+            f"{token_label} iss mismatch: expected '{expected_iss}',"
+            f" got '{actual}'"
+        )
+
+
 def verify_expected_claims(
     payload: dict[str, Any],
     *,
     expected_aud: str | None,
     expected_nonce: str | None,
     token_label: str,
+    expected_iss: str | None = None,
 ) -> None:
     """Validate common KB-SD-JWT claims after signature verification."""
     if 'iat' not in payload:
@@ -309,3 +333,6 @@ def verify_expected_claims(
             f"{token_label} nonce mismatch: expected '{expected_nonce}',"
             f" got '{payload.get('nonce')}'"
         )
+    verify_expected_iss(
+        payload, expected_iss=expected_iss, token_label=token_label
+    )

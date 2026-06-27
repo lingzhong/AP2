@@ -248,3 +248,104 @@ def test_verify_rejects_nonce_mismatch(issuer_key):
             expected_aud='a',
             expected_nonce='wrong',
         )
+
+
+# ── iss claim (Verifiable Intent §3.1) ───────────────────────────────────
+
+
+def test_create_emits_iss_when_provided(issuer_key):
+    """A KB-SD-JWT carries ``iss`` at the top of its payload when supplied."""
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+        iss='https://holder.example',
+    )
+    payload = _decode_jwt_payload(result.sd_jwt_issuance)
+    assert payload.get('iss') == 'https://holder.example'
+
+
+def test_create_omits_iss_by_default(issuer_key):
+    """``iss`` is absent when not supplied to ``create``."""
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+    )
+    payload = _decode_jwt_payload(result.sd_jwt_issuance)
+    assert 'iss' not in payload
+
+
+def test_verify_accepts_matching_expected_iss(issuer_key):
+    """A matching ``expected_iss`` passes terminal-hop verification."""
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+        iss='https://holder.example',
+    )
+    _verify(
+        result.sd_jwt_issuance,
+        prev,
+        issuer_key,
+        expected_aud='a',
+        expected_nonce='n',
+        expected_iss='https://holder.example',
+    )
+
+
+def test_verify_rejects_iss_mismatch(issuer_key):
+    """A non-matching ``expected_iss`` raises ``ValueError`` on terminal hop."""
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    result = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=sample_payment_mandate(),
+        aud='a',
+        nonce='n',
+        iss='https://holder.example',
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        _verify(
+            result.sd_jwt_issuance,
+            prev,
+            issuer_key,
+            expected_aud='a',
+            expected_nonce='n',
+            expected_iss='https://other.example',
+        )
+
+
+def test_verify_intermediate_hop_enforces_iss(issuer_key):
+    """``expected_iss`` is enforced on intermediate hops too."""
+    holder = JWK.generate(kty='EC', crv='P-256')
+    prev = _root_open(issuer_key, holder)
+    next_jwk = JWK.generate(kty='EC', crv='P-256')
+    intermediate = _create(
+        prev_token=prev,
+        holder_key=holder,
+        payload=OpenPaymentMandate(constraints=[], cnf=make_cnf(next_jwk)),
+        aud='a',
+        nonce='n',
+        iss='https://holder.example',
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        _verify(
+            intermediate.sd_jwt_issuance,
+            prev,
+            issuer_key,
+            expected_iss='https://other.example',
+        )
