@@ -189,6 +189,30 @@ list of Agent Providers. Constraints in these Mandates allow the verifier to
 verify that the Checkout and Payment match the User's intent. Only constraints
 relevant to the closed Mandates are shared with the verifier.
 
+### Mandate Signing Summary
+
+The same set of closed Mandates is delivered to verifiers regardless of mode;
+only the path to authorization differs. The following table summarizes which
+entity signs each artifact in each mode.
+
+| Artifact                            | Direct (Human Present)     | Autonomous (Human Not Present)             |
+| ----------------------------------- | -------------------------- | ------------------------------------------ |
+| Checkout JWT (merchant offer)       | Merchant                   | Merchant                                   |
+| Open Checkout Mandate (constraints) | *Not used*                 | User (via Trusted Surface)                 |
+| Open Payment Mandate (constraints)  | *Not used*                 | User (via Trusted Surface)                 |
+| Closed Checkout Mandate             | User (via Trusted Surface) | Shopping Agent (using key bound by `cnf`)  |
+| Closed Payment Mandate              | User (via Trusted Surface) | Shopping Agent (using key bound by `cnf`)  |
+| Checkout Receipt                    | Merchant                   | Merchant                                   |
+| Payment Receipt                     | Merchant Payment Processor | Merchant Payment Processor                 |
+
+User approval is carried by the *closed* Checkout Mandate (what is being
+purchased) and the *closed* Payment Mandate (how it is paid for). Both Mandates
+include the `checkout_hash` claim — a cryptographic hash of the merchant-signed
+Checkout JWT — binding the approval to the specific offer. Verifiers
+independently recompute this hash from the included Checkout JWT and reject
+any Mandate whose `checkout_hash` does not match. See
+[Verification](#verification) for the per-role procedure.
+
 ### Direct (Human Present)
 
 When a Shopping Agent has a Checkout JWT for the closed Checkout from the
