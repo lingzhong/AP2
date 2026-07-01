@@ -98,6 +98,55 @@ def test_compute_sd_hash_of_issued_mandate(issuer_key):
     assert len(h) > 0
 
 
+def test_create_with_iss_verify_expected_iss_roundtrip(
+    issuer_key, issuer_public_key
+):
+    """``MandateClient.create(iss=...)`` produces a token that carries ``iss``."""
+    payload = PaymentMandate(
+        transaction_id='tx_iss',
+        payee=Merchant(name='Shop', id='s-1'),
+        payment_amount=Amount(amount=1000, currency='USD'),
+        payment_instrument=PaymentInstrument(id='pi-1', type='credit'),
+    )
+    client = MandateClient()
+    sd_jwt_str = client.create(
+        payloads=[payload],
+        issuer_key=issuer_key,
+        iss='https://issuer.example',
+    )
+
+    mandate = client.verify(
+        sd_jwt_str,
+        issuer_public_key,
+        payload_type=PaymentMandate,
+        expected_iss='https://issuer.example',
+    )
+    assert mandate.mandate_payload.transaction_id == 'tx_iss'
+
+
+def test_verify_expected_iss_mismatch_raises(issuer_key, issuer_public_key):
+    """Wrong ``expected_iss`` fails single-token verify at the facade layer."""
+    payload = PaymentMandate(
+        transaction_id='tx_iss_bad',
+        payee=Merchant(name='Shop', id='s-1'),
+        payment_amount=Amount(amount=1000, currency='USD'),
+        payment_instrument=PaymentInstrument(id='pi-1', type='credit'),
+    )
+    client = MandateClient()
+    sd_jwt_str = client.create(
+        payloads=[payload],
+        issuer_key=issuer_key,
+        iss='https://real.example',
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        client.verify(
+            sd_jwt_str,
+            issuer_public_key,
+            payload_type=PaymentMandate,
+            expected_iss='https://impostor.example',
+        )
+
+
 # ── from_model / auto-SD tests ─────────────────────────────────────────
 
 
