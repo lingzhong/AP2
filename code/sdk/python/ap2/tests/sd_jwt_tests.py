@@ -190,6 +190,68 @@ def test_compute_issuer_jwt_hash_uses_sd_alg_from_payload():
     assert compute_issuer_jwt_hash(parse_token(token)) == expected
 
 
+# ── iss claim (RFC 7519 §4.1.1) ──────────────────────────────────────────
+
+
+def test_create_omits_iss_by_default(issuer_key, issuer_public_key):
+    """No ``iss`` claim is emitted when the caller does not opt in."""
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
+    assert 'iss' not in resolved
+
+
+def test_create_emits_iss_when_provided(issuer_key, issuer_public_key):
+    """``iss`` is emitted verbatim as a top-level JWT claim."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(),
+        issuer_key=issuer_key,
+        iss='https://issuer.example',
+    )
+    resolved = sd_jwt.verify(issuer.sd_jwt_issuance, issuer_public_key)
+    assert resolved['iss'] == 'https://issuer.example'
+
+
+def test_verify_expected_iss_matches(issuer_key, issuer_public_key):
+    """``expected_iss`` accepts a matching ``iss`` claim."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(),
+        issuer_key=issuer_key,
+        iss='https://issuer.example',
+    )
+    resolved = sd_jwt.verify(
+        issuer.sd_jwt_issuance,
+        issuer_public_key,
+        expected_iss='https://issuer.example',
+    )
+    assert resolved['iss'] == 'https://issuer.example'
+
+
+def test_verify_expected_iss_mismatch_raises(issuer_key, issuer_public_key):
+    """A different ``iss`` value fails verification."""
+    issuer = sd_jwt.create(
+        payload=_payment_payload(),
+        issuer_key=issuer_key,
+        iss='https://issuer.example',
+    )
+    with pytest.raises(ValueError, match='iss mismatch'):
+        sd_jwt.verify(
+            issuer.sd_jwt_issuance,
+            issuer_public_key,
+            expected_iss='https://other.example',
+        )
+
+
+def test_verify_expected_iss_missing_raises(issuer_key, issuer_public_key):
+    """A token without ``iss`` fails when the caller requires one."""
+    issuer = sd_jwt.create(payload=_payment_payload(), issuer_key=issuer_key)
+    with pytest.raises(ValueError, match='iss mismatch'):
+        sd_jwt.verify(
+            issuer.sd_jwt_issuance,
+            issuer_public_key,
+            expected_iss='https://issuer.example',
+        )
+
+
 # ── Auto-SD from Pydantic model annotations ──────────────────────────────
 
 
