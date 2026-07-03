@@ -15,6 +15,7 @@
 package merchant_agent
 
 import (
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -174,7 +175,7 @@ func (s *Storage) CreateCartMandate(products []Product) *types.CartMandate {
 			Label: product.Name,
 			Amount: types.PaymentCurrencyAmount{
 				Currency: "USD",
-				Value:    product.Price,
+				Value:    formatMonetaryValue(product.Price),
 			},
 			RefundPeriod: 30,
 		}
@@ -200,7 +201,7 @@ func (s *Storage) CreateCartMandate(products []Product) *types.CartMandate {
 						Label: "Total",
 						Amount: types.PaymentCurrencyAmount{
 							Currency: "USD",
-							Value:    total,
+							Value:    formatMonetaryValue(total),
 						},
 						RefundPeriod: 30,
 					},
@@ -231,4 +232,12 @@ func (s *Storage) GetRiskData(contextID string) map[string]interface{} {
 	s.mutex.RLock()
 	defer s.mutex.RUnlock()
 	return s.riskData[contextID]
+}
+
+// formatMonetaryValue renders a numeric amount as a W3C-compliant
+// decimal monetary string. Currency amounts are exchanged as strings
+// per the W3C Payment Request API to avoid binary-floating-point drift.
+// https://www.w3.org/TR/payment-request/#dfn-valid-decimal-monetary-value
+func formatMonetaryValue(v float64) string {
+	return strconv.FormatFloat(v, 'f', 2, 64)
 }

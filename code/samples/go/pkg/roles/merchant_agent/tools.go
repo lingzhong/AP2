@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 
 	"github.com/google-agentic-commerce/ap2/samples/go/pkg/ap2/types"
 	"github.com/google-agentic-commerce/ap2/samples/go/pkg/common"
@@ -221,12 +222,12 @@ func UpdateCart(dataParts []map[string]interface{}, updater *common.TaskUpdater)
 
 	shippingCost := types.PaymentItem{
 		Label:        "Shipping",
-		Amount:       types.PaymentCurrencyAmount{Currency: "USD", Value: 2.00},
+		Amount:       types.PaymentCurrencyAmount{Currency: "USD", Value: "2.00"},
 		RefundPeriod: 30,
 	}
 	taxCost := types.PaymentItem{
 		Label:        "Tax",
-		Amount:       types.PaymentCurrencyAmount{Currency: "USD", Value: 1.50},
+		Amount:       types.PaymentCurrencyAmount{Currency: "USD", Value: "1.50"},
 		RefundPeriod: 30,
 	}
 
@@ -238,9 +239,14 @@ func UpdateCart(dataParts []map[string]interface{}, updater *common.TaskUpdater)
 
 	var newTotal float64
 	for _, item := range cartMandate.Contents.PaymentRequest.Details.DisplayItems {
-		newTotal += item.Amount.Value
+		v, err := strconv.ParseFloat(item.Amount.Value, 64)
+		if err != nil {
+			updater.Failed(fmt.Sprintf("Invalid PaymentCurrencyAmount.value %q: %v", item.Amount.Value, err))
+			return err
+		}
+		newTotal += v
 	}
-	cartMandate.Contents.PaymentRequest.Details.Total.Amount.Value = newTotal
+	cartMandate.Contents.PaymentRequest.Details.Total.Amount.Value = strconv.FormatFloat(newTotal, 'f', 2, 64)
 
 	authToken := FakeJWT
 	cartMandate.MerchantAuthorization = &authToken

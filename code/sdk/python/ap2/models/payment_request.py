@@ -41,7 +41,18 @@ class PaymentCurrencyAmount(BaseModel):
   currency: str = Field(
       ..., description="The three-letter ISO 4217 currency code."
   )
-  value: float = Field(..., description="The monetary value.")
+  # The W3C Payment Request API defines `value` as a DOMString matching
+  # a valid decimal monetary value. Using a string avoids the rounding
+  # errors inherent in binary floating point for currency amounts.
+  # https://www.w3.org/TR/payment-request/#dfn-valid-decimal-monetary-value
+  value: str = Field(
+      ...,
+      description=(
+          "The monetary value as a decimal string. Must match "
+          "`^-?[0-9]+(\\.[0-9]+)?$` per the W3C Payment Request API."
+      ),
+      pattern=r"^-?[0-9]+(\.[0-9]+)?$",
+  )
 
 
 class PaymentItem(BaseModel):

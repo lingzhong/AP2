@@ -81,7 +81,7 @@ async def find_items_workflow(
       cart = Cart(
           cart_id=f"cart_{i + 1}",
           item_label=item.label,
-          amount=item.amount.value,
+          amount=float(item.amount.value),
           currency=item.amount.currency,
       )
       storage.set_cart_data(cart.cart_id, cart.model_dump())

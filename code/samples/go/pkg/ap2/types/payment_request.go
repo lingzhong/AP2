@@ -16,9 +16,16 @@ package types
 
 const PaymentMethodDataDataKey = "payment_request.PaymentMethodData"
 
+// PaymentCurrencyAmount mirrors the W3C Payment Request API type.
+//
+// The `value` field is a string containing a valid decimal monetary value
+// (regex `^-?[0-9]+(\.[0-9]+)?$`) so that currency amounts survive
+// serialization without binary-floating-point rounding errors.
+//
+// https://www.w3.org/TR/payment-request/#dom-paymentcurrencyamount
 type PaymentCurrencyAmount struct {
-	Currency string  `json:"currency"`
-	Value    float64 `json:"value"`
+	Currency string `json:"currency"`
+	Value    string `json:"value"`
 }
 
 type PaymentItem struct {
